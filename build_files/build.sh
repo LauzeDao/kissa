@@ -189,7 +189,7 @@ make_icon_theme kissa-matcha  "kissa Matcha"  Papirus-Light,breeze,hicolor green
 make_icon_theme kissa-hojicha "kissa Hojicha" Papirus-Dark,breeze,hicolor  pink  '#f06292' '#F0B6C1' '#ec407a' '#E39BAA' '#542233' '#5A2E38'
 
 # ---------- Jahreszeiten + Tag/Nacht: Timer für alle Benutzer ----------
-systemctl --global enable kissa-auto.timer kissa-backup.timer
+systemctl --global enable kissa-auto.timer kissa-backup.timer kissa-sync.path
 
 # ---------- Härtung ----------
 # 1. Updates nur mit gültiger Signatur: Regel für unser Image in die bestehende

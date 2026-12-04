@@ -1,0 +1,8 @@
+[Unit]
+Description=kissa: Hell/Dunkel aus den Systemeinstellungen ins Terminal übernehmen
+
+[Path]
+PathChanged=%h/.config/kdeglobals
+
+[Install]
+WantedBy=default.target

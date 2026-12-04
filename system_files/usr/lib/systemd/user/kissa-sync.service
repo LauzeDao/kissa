@@ -1,0 +1,6 @@
+[Unit]
+Description=kissa: Theme-Wechsel aus der Oberfläche nachziehen (Konsole, Prompt, Hoji)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/kissa sync

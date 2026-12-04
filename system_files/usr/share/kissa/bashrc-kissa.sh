@@ -23,6 +23,11 @@ kissa_starship_check; unset -f kissa_starship_check
 # Prompt
 command -v starship >/dev/null && eval "$(starship init bash)"
 
+# Aurora biegt fastfetch per Alias auf ublue-fastfetch um (eigene Config mit dem Aurora-"A").
+# kissa nimmt das echte fastfetch mit ~/.config/fastfetch/config.jsonc (Hoji).
+unalias fastfetch neofetch neowofetch 2>/dev/null || true
+alias neofetch=fastfetch
+
 # Begrüßung: fastfetch beim ersten Terminal, danach nur noch der Panda
 if [[ -z ${KISSA_GREETED:-} ]]; then
   export KISSA_GREETED=1

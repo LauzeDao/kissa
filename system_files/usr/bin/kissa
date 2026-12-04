@@ -143,6 +143,7 @@ apply_auto() {
 cmd_auto() {
   [[ -f $CONF/kissa/setup-done ]] || return 0                 # noch nicht eingerichtet
   pgrep -u "$USER" -x plasmashell >/dev/null || return 0      # kein Desktop
+  cmd_sync                                                    # Wechsel in der Oberfläche nachziehen
   QUIET=1 apply_auto "${1:-}"
 }
 
@@ -160,9 +161,21 @@ cmd_theme() {
   note "Automatisch nach Tageszeit wechseln: kissa modus zeit"
 }
 
+# KDE koppeln: Der Hell/Dunkel-Schalter der Systemeinstellungen (Schnelleinstellungen,
+# automatischer Tag/Nacht-Wechsel) nimmt sonst Breeze / Breeze Dark statt der kissa-Themes.
+couple_kde_modes() {
+  has kwriteconfig6 || return 0
+  kwriteconfig6 --file kdeglobals --group KDE --key DefaultLightLookAndFeel org.kissa.matcha
+  kwriteconfig6 --file kdeglobals --group KDE --key DefaultDarkLookAndFeel org.kissa.hojicha
+}
+
 apply_theme() {
   local t=$1
   title "Theme → $t"
+  # Zuerst merken: Die Änderung an kdeglobals weckt kissa-sync, und das soll sie als
+  # "von kissa selbst" erkennen und nicht für einen Wechsel in der Oberfläche halten.
+  mkdir -p "$CONF/kissa" && echo "$t" > "$CONF/kissa/theme"
+  couple_kde_modes
   # Global Theme: Farben, Icons, Klänge, Mauszeiger, Ladebildschirm (Layout nur mit --layout)
   local laf_args=(-a "org.kissa.$t")
   [[ ${2:-} == --layout ]] && laf_args+=(--resetLayout)
@@ -180,7 +193,12 @@ apply_theme() {
     ok "Mauszeiger"
   fi
   set_wallpaper "$t"
-  mkdir -p "$CONF/kissa" && echo "$t" > "$CONF/kissa/theme"
+  apply_terminal "$t"
+}
+
+# Alles im Terminal: Hoji, fastfetch, Prompt, Konsole-Profil – auch in schon offenen Fenstern
+apply_terminal() {
+  local t=$1
   ln -sf "$KISSA_SHARE/hoji-$t.ansi" "$CONF/kissa/hoji.ansi" && ok "Hoji im Terminal"
   local key; if [[ $t == hojicha ]]; then key="38;2;240;182;193"; else key="38;2;122;154;79"; fi
   if [[ -f $CONF/fastfetch/config.jsonc ]]; then sed -i "s/\"keys\": \"[^\"]*\"/\"keys\": \"$key\"/" "$CONF/fastfetch/config.jsonc" && ok "fastfetch"; fi
@@ -188,8 +206,45 @@ apply_theme() {
   if has kwriteconfig6; then
     kwriteconfig6 --file konsolerc --group "Desktop Entry" --key DefaultProfile "kissa-$t.profile" && ok "Terminal-Profil"
   fi
-  if [[ -n ${KONSOLE_VERSION:-} ]] && has konsoleprofile; then konsoleprofile "ColorScheme=kissa-$t"; fi
-  note "Neue Terminals übernehmen das Theme automatisch."
+  konsole_live "$t"
+}
+
+# Offene Konsole-Fenster umfärben: jede Sitzung bekommt per D-Bus das passende Profil.
+# (Konsole selbst folgt dem System-Farbschema nicht – KDE-Bug 449235.)
+konsole_live() {
+  local name svc path n=0
+  if [[ $1 == hojicha ]]; then name="kissa Hojicha"; else name="kissa Matcha"; fi
+  local qd="" q; for q in qdbus6 qdbus-qt6 qdbus; do has "$q" && { qd=$q; break; }; done
+  has busctl || return 0
+  while read -r svc; do
+    while read -r path; do
+      if busctl --user call "$svc" "$path" org.kde.konsole.Session setProfile s "$name" >/dev/null 2>&1 \
+         || { [[ -n $qd ]] && "$qd" "$svc" "$path" setProfile "$name" >/dev/null 2>&1; }; then n=$((n + 1)); fi
+    done < <(busctl --user tree --list "$svc" 2>/dev/null | grep -E '^/Sessions/[0-9]+$')
+  done < <(busctl --user list --no-legend 2>/dev/null | awk '$1 ~ /^org\.kde\.konsole(-[0-9]+)?$/ {print $1}')
+  if (( n > 0 )); then ok "Offene Terminals umgefärbt ($n)"; else note "Neue Terminals übernehmen das Theme automatisch."; fi
+}
+
+# Hell/Dunkel wurde in den Systemeinstellungen umgestellt (kissa-sync.path beobachtet kdeglobals):
+# Terminal nachziehen und – außer im Modus "zeit" – den Modus mitnehmen.
+cmd_sync() {
+  local cs lnf t
+  [[ -f $CONF/kissa/setup-done ]] || return 0
+  cs=$(kreadconfig6 --file kdeglobals --group General --key ColorScheme 2>/dev/null || true)
+  lnf=$(kreadconfig6 --file kdeglobals --group KDE --key LookAndFeelPackage 2>/dev/null || true)
+  case "$cs|$lnf" in
+    KissaHojicha\|*|*\|org.kissa.hojicha) t=hojicha;;
+    KissaMatcha\|*|*\|org.kissa.matcha)   t=matcha;;
+    *) return 0;;                                   # fremdes Theme: nichts anfassen
+  esac
+  [[ $t == "$THEME" ]] && return 0                  # kam von kissa selbst
+  QUIET=1 THEME=$t
+  mkdir -p "$CONF/kissa" && echo "$t" > "$CONF/kissa/theme"
+  case $(mode) in
+    hell|dunkel) if [[ $t == matcha ]]; then echo hell; else echo dunkel; fi > "$CONF/kissa/modus";;
+  esac
+  set_wallpaper "$t"
+  apply_terminal "$t"
 }
 
 # ---------- Fenster-Raster (KWin-Kacheln) ----------
@@ -547,6 +602,7 @@ case "${1:-}" in
   modus|mode)  shift; cmd_modus "$@";;
   auto)        shift; cmd_auto "${1:-}";;
   theme)       shift; cmd_theme "${1:-}";;
+  sync)        cmd_sync;;
   fenster)     shift; cmd_fenster "${1:-}";;
   tipps)       shift; cmd_tipps "${1:-}";;
   tipp)        cmd_tipp;;
