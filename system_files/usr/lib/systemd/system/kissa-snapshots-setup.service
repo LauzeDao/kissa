@@ -1,0 +1,12 @@
+[Unit]
+Description=kissa: Zeitreise (Btrfs-Snapshots von /var/home) einrichten
+Documentation=https://github.com/LauzeDao/kissa
+ConditionPathExists=!/etc/snapper/configs/home
+RequiresMountsFor=/var/home
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/kissa-snapshots-setup
+
+[Install]
+WantedBy=multi-user.target

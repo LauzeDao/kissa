@@ -4,4 +4,4 @@ After=plasma-workspace.target
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/kissa auto
+ExecStart=/usr/bin/kissa tick

@@ -1,0 +1,22 @@
+# kissa – lokale Sprachmodelle mit Ollama (rootless Podman, für jeden Benutzer).
+# Startet nicht automatisch, um den Akku zu schonen: kissa ai on | off
+# Die Version (@OLLAMA_VERSION@) setzt build.sh aus build_files/versions.env.
+[Unit]
+Description=kissa: Ollama (lokale Sprachmodelle)
+
+[Container]
+ContainerName=kissa-ollama
+Image=docker.io/ollama/ollama:@OLLAMA_VERSION@
+# Nur von diesem Rechner aus erreichbar
+PublishPort=127.0.0.1:11434:11434
+# Modelle bleiben im Volume (liegt unter ~/.local/share/containers, nicht im Backup)
+Volume=kissa-ollama:/root/.ollama
+# Intel-Grafik (Iris Xe) über Vulkan mitnutzen – klappt es nicht, rechnet Ollama auf der CPU
+AddDevice=-/dev/dri
+GroupAdd=keep-groups
+Environment=OLLAMA_VULKAN=1
+Environment=OLLAMA_KEEP_ALIVE=10m
+
+[Service]
+Restart=on-failure
+TimeoutStartSec=600

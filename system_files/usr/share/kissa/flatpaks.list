@@ -1,8 +1,12 @@
 # Standard-Apps für kissa (Flathub). Eine App-ID pro Zeile.
 # Werden beim Start vom Dienst kissa-flatpaks.service systemweit installiert.
 # Neue Zeile hinzufügen + Image neu bauen = App kommt beim nächsten Start automatisch.
-org.mozilla.firefox
+# Zeile mit "-" davor = App wird entfernt, falls sie installiert ist (Daten in ~/.var/app bleiben).
+app.zen_browser.zen
+-org.mozilla.firefox
 org.libreoffice.LibreOffice
 md.obsidian.Obsidian
 io.podman_desktop.PodmanDesktop
 com.bitwarden.desktop
+com.spotify.Client
+com.orama_interactive.Pixelorama

@@ -32,7 +32,7 @@ alias neofetch=fastfetch
 if [[ -z ${KISSA_GREETED:-} ]]; then
   export KISSA_GREETED=1
   command -v fastfetch >/dev/null && fastfetch
-  command -v kissa >/dev/null && kissa tipp
+  command -v kissa >/dev/null && kissa tip
 else
   command -v pandasay >/dev/null && pandasay
 fi
@@ -40,4 +40,4 @@ fi
 # Kleine Helfer
 alias k=kubectl
 alias ll='ls -lah --color=auto'
-alias ocha='kissa tee'          # お茶 = Tee
+alias ocha='kissa say'          # お茶 = Tee

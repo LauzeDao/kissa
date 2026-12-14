@@ -1,5 +1,5 @@
 [Unit]
-Description=kissa: Standard-Apps installieren und Firefox einrichten
+Description=kissa: Standard-Apps installieren und Browser einrichten
 Documentation=https://github.com/LauzeDao/kissa
 Wants=network-online.target
 After=network-online.target

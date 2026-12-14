@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
-# kissa – installiert die Standard-Apps (Flatpak) und richtet Firefox ein.
+# kissa – installiert die Standard-Apps (Flatpak) und richtet den Browser (Zen) ein.
 # Läuft bei jedem Start als Systemdienst, arbeitet aber nur, wenn sich die
-# App-Liste oder die Firefox-Vorgaben seit dem letzten erfolgreichen Lauf geändert haben.
+# App-Liste oder die Browser-Vorgaben seit dem letzten erfolgreichen Lauf geändert haben.
 set -euo pipefail
 
 LIST=/usr/share/kissa/flatpaks.list
-POLICIES=/usr/share/kissa/firefox-policies.json
+POLICIES=/usr/share/kissa/browser-policies.json
 STATE=/var/lib/kissa/flatpaks.done
-FF_POLICY_DIR=/var/lib/flatpak/extension/org.mozilla.firefox.systemconfig/x86_64/stable/policies
+# Zen liest Vorgaben aus seiner "systemconfig"-Erweiterung (wie Firefox: in der Flatpak-Sandbox ist /etc tabu)
+POLICY_DIR=/var/lib/flatpak/extension/app.zen_browser.zen.systemconfig/x86_64/stable/policies
+OLD_POLICY_DIR=/var/lib/flatpak/extension/org.mozilla.firefox.systemconfig
 
 want=$(cat "$LIST" "$POLICIES" | sha256sum | cut -d' ' -f1)
 if [[ -f $STATE && $(cat "$STATE") == "$want" ]]; then
@@ -15,16 +17,26 @@ if [[ -f $STATE && $(cat "$STATE") == "$want" ]]; then
   exit 0
 fi
 
-# Firefox-Vorgaben (uBlock Origin, DuckDuckGo, Datenschutz) – greifen beim nächsten Firefox-Start
-mkdir -p "$FF_POLICY_DIR"
-install -m 0644 "$POLICIES" "$FF_POLICY_DIR/policies.json"
-echo "kissa-flatpaks: Firefox-Vorgaben gesetzt"
+# Browser-Vorgaben (uBlock Origin, Bitwarden, DuckDuckGo, Datenschutz) – greifen beim nächsten Zen-Start
+mkdir -p "$POLICY_DIR"
+install -m 0644 "$POLICIES" "$POLICY_DIR/policies.json"
+echo "kissa-flatpaks: Browser-Vorgaben gesetzt"
 
 flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 
 failed=0
 while read -r app; do
   [[ -z $app || $app == \#* ]] && continue
+  if [[ $app == -* ]]; then                     # "-app.id" = entfernen
+    app=${app#-}
+    flatpak info --system "$app" >/dev/null 2>&1 || continue
+    if flatpak uninstall --system --noninteractive --assumeyes "$app"; then
+      echo "kissa-flatpaks: $app entfernt"
+    else
+      echo "kissa-flatpaks: $app ENTFERNEN FEHLGESCHLAGEN" >&2; failed=1
+    fi
+    continue
+  fi
   if flatpak info --system "$app" >/dev/null 2>&1; then
     echo "kissa-flatpaks: $app ist schon da"
   elif flatpak install --system --noninteractive --assumeyes flathub "$app"; then
@@ -34,6 +46,9 @@ while read -r app; do
     failed=1
   fi
 done < "$LIST"
+
+# Firefox ist weg → seine alten Vorgaben auch
+flatpak info --system org.mozilla.firefox >/dev/null 2>&1 || rm -rf "$OLD_POLICY_DIR"
 
 # Nur bei vollem Erfolg merken – sonst beim nächsten Start erneut versuchen
 if [[ $failed == 0 ]]; then

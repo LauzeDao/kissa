@@ -44,6 +44,29 @@ dnf5 install -y \
   plymouth-plugin-script \
   sddm sddm-breeze sddm-kcm sddm-wayland-plasma
 
+# Werkzeuge für den Alltag (vim, tmux, htop, ffmpeg bringt Aurora schon mit)
+dnf5 install -y \
+  uv \
+  gh \
+  neovim \
+  chezmoi \
+  cava \
+  plocate \
+  tree \
+  usbutils \
+  smartmontools \
+  compsize \
+  snapper \
+  fprintd fprintd-pam
+
+# mpv + yt-dlp: Aurora nutzt ffmpeg aus fedora-multimedia (negativo17). mpv aus demselben Repo
+# nehmen, sonst zieht es die abgespeckte ffmpeg-free-Variante daneben.
+if dnf5 repo list --all 2>/dev/null | grep -q '^fedora-multimedia'; then
+  dnf5 install -y --enablerepo=fedora-multimedia mpv yt-dlp
+else
+  dnf5 install -y mpv yt-dlp
+fi
+
 # ---------- Container: Podman mit Docker-Kompatibilität ----------
 # "docker ..." und "docker compose" laufen über Podman (kein Docker Desktop nötig).
 # Grafische Oberfläche: Podman Desktop (Flatpak, siehe flatpaks.list).
@@ -191,6 +214,15 @@ make_icon_theme kissa-hojicha "kissa Hojicha" Papirus-Dark,breeze,hicolor  pink 
 # ---------- Jahreszeiten + Tag/Nacht: Timer für alle Benutzer ----------
 systemctl --global enable kissa-auto.timer kissa-backup.timer kissa-sync.path
 
+# ---------- Zeitreise: stündliche Btrfs-Snapshots von /var/home (snapper) ----------
+# Die Konfiguration entsteht beim ersten Start auf echter Hardware (kissa-snapshots-setup.service),
+# weil es im Build kein Btrfs gibt. Die snapper-Timer laufen ohne Konfiguration einfach leer.
+systemctl enable kissa-snapshots-setup.service snapper-timeline.timer snapper-cleanup.timer
+
+# ---------- Lokale KI: Ollama als Podman-Quadlet (startet nur auf Wunsch: kissa ai on) ----------
+sed -i "s|@OLLAMA_VERSION@|${OLLAMA_VERSION}|" /etc/containers/systemd/users/kissa-ollama.container
+grep -q "ollama:${OLLAMA_VERSION}$" /etc/containers/systemd/users/kissa-ollama.container
+
 # ---------- Härtung ----------
 # 1. Updates nur mit gültiger Signatur: Regel für unser Image in die bestehende
 #    policy.json einfügen (Aurora bringt dort schon eigene Regeln mit).
@@ -220,7 +252,8 @@ firewall-offline-cmd --set-default-zone=kissa
 systemctl disable sshd.service 2>/dev/null || true
 
 # ---------- Sonstiges ----------
-chmod 0755 /usr/bin/kissa /usr/bin/pandasay /usr/libexec/kissa-flatpaks /usr/libexec/kissa-sun /usr/libexec/kissa-wol
+chmod 0755 /usr/bin/kissa /usr/bin/pandasay /usr/libexec/kissa-flatpaks /usr/libexec/kissa-sun /usr/libexec/kissa-wol \
+  /usr/libexec/kissa-snapshots-setup
 systemctl enable kissa-flatpaks.service
 sed -i 's/^PRETTY_NAME=.*/PRETTY_NAME="kissa (Fedora Atomic · Aurora)"/' /usr/lib/os-release
 

@@ -7,8 +7,8 @@ Systemsteuerung / Einstellungen	Systemeinstellungen	Oder im Terminal: systemsett
 Snipping Tool (Win+Umschalt+S)	Spectacle (Druck-Taste)	Meta+Umschalt+Druck = Bereich auswählen
 Alt+Tab	Alt+Tab	Gleich – Meta+W zeigt alle Fenster als Übersicht
 Virtuelle Desktops (Win+Tab)	Meta+W / Strg+F1…F4	Arbeitsflächen über Systemeinstellungen → Virtuelle Arbeitsflächen
-Fenster andocken (Win+Pfeil)	Meta+Pfeil	Eigene Raster: kissa fenster, dann Umschalt beim Ziehen gedrückt halten
-Snap-Layouts	Meta+T	Kachel-Editor von KDE – kissa fenster bringt fertige Layouts mit
+Fenster andocken (Win+Pfeil)	Meta+Pfeil	Eigene Raster: kissa tile, dann Umschalt beim Ziehen gedrückt halten
+Snap-Layouts	Meta+T	Kachel-Editor von KDE – kissa tile bringt fertige Layouts mit
 Windows Update	kissa update	Neues Image wird beim Neustart aktiv – kaputt? kissa rollback
 Systemwiederherstellung	kissa rollback	Ein Klick zurück zum vorherigen Image, immer verfügbar
 Microsoft Store / winget	Discover oder flatpak install	Apps kommen als Flatpak, z. B. flatpak install flathub org.gimp.GIMP
@@ -19,7 +19,7 @@ ipconfig	ip a	Netzwerk-Adressen. Kurz und bunt: ip -br -c a
 ping / tracert	ping / tracepath	mtr zeigt beides live
 nslookup	dig oder resolvectl query	resolvectl status zeigt den DNS-Server
 netstat -ano	ss -tulpn	Netzwerk: Welche Ports sind offen und welches Programm hört?
-tasklist / taskkill	ps aux / kill	pgrep -a firefox findet Prozesse nach Namen
+tasklist / taskkill	ps aux / kill	pgrep -a zen findet Prozesse nach Namen
 dir	ls -lah	ll ist in kissa schon als Abkürzung eingerichtet
 type	cat	less zum Blättern, q zum Beenden
 findstr	grep	grep -rn "text" . durchsucht einen ganzen Ordner
@@ -40,4 +40,18 @@ Docker Desktop	podman / Podman Desktop	docker-Befehle funktionieren trotzdem (um
 PowerShell	bash	Tab vervollständigt, Strg+R sucht in der Befehls-Historie
 notepad	kate oder nano	Im Terminal: nano datei.txt, Speichern mit Strg+O
 Strg+C im Terminal	Strg+Umschalt+C	Strg+C bricht im Terminal einen Befehl ab
-Hell/Dunkel umschalten	kissa modus	hell, dunkel oder zeit (nach Sonnenstand)
+Hell/Dunkel umschalten	kissa mode	light, dark oder auto (nach Sonnenstand)
+Chrome / Edge	Zen Browser	Firefox-Basis mit Seitenleiste – uBlock und Bitwarden sind schon drin, about:policies zeigt die kissa-Vorgaben
+Bluetooth (Taskleiste)	Bluetooth-Symbol im Systemabschnitt	Koppeln: Systemeinstellungen → Bluetooth · Terminal: bluetoothctl
+Windows Hello (Finger)	kissa finger	Fingerabdruck für Login, sudo und Sperrbildschirm – das Passwort geht immer noch
+Dateiversionsverlauf	kissa rewind	Stündliche Snapshots von /home: kissa rewind ~/Dokumente/datei.txt holt eine alte Version
+OneDrive-Einstellungssync	kissa dotfiles	Einstellungen in einem privaten Git-Repo – sichern, auf neuem Rechner: kissa dotfiles setup <repo>
+Copilot / ChatGPT	kissa ai chat	Kleines Sprachmodell lokal (offline, privat) – kissa ai tower <ip> nutzt die 3090 im Tower
+Spotify	Spotify (App)	Medientasten funktionieren direkt – Terminal-Variante: brew install spotify_player
+VLC	mpv	mpv datei.mkv · mit yt-dlp: mpv <youtube-link> spielt direkt ab
+pip / venv	uv	uv venv · uv pip install · uvx <tool> startet Python-Tools ohne Installation
+Editor im Terminal (vim)	nvim	Raus mit :q! – Lernen: vimtutor · nano bleibt für Schnelles
+Everything (Dateisuche)	locate <name>	Blitzschnell über einen Index – oder Alt+Leertaste in KRunner
+CrystalDiskInfo	sudo smartctl -a /dev/nvme0	Zustand der SSD – wichtig: Percentage Used und Media Errors
+Visualizer	cava	Tanzende Balken zur Musik, in Matcha oder Hojicha
+winget / Chocolatey	brew install <tool>	Für Kommandozeilen-Tools, die nicht im Image sind

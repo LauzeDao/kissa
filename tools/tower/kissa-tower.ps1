@@ -139,7 +139,7 @@ try { Invoke-WebRequest "http://127.0.0.1:$Port/" -UseBasicParsing -TimeoutSec 5
 catch { $up = [bool]$_.Exception.Response }   # 401 = läuft, will nur ein Passwort
 if ($up) { Ok 'rest-server antwortet' } else { Info 'rest-server antwortet (noch) nicht – nach einem Neustart erneut prüfen' }
 
-Head 'Fertig! Auf dem Laptop:  kissa backup einrichten'
+Head 'Fertig! Auf dem Laptop:  kissa backup setup'
 Write-Host ''
 Write-Host "  Tower-IP   : $ip"
 Write-Host "  MAC-Adresse: $($nic.MacAddress)"

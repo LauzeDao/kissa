@@ -4,19 +4,23 @@
 #   kissa status          Welches Image läuft gerade?
 #   kissa update          Neues Image holen (wird beim nächsten Neustart aktiv)
 #   kissa rollback        Zurück zum vorherigen Image
-#   kissa modus [hell|dunkel|zeit]   Hell, dunkel oder automatisch nach Sonnenstand
-#   kissa modus ort <breite> <länge> Standort für "zeit" (Standard: Hamburg)
-#   kissa theme [matcha|hojicha]     Theme direkt setzen (stellt den Modus auf hell/dunkel)
-#   kissa fenster [layout]  Fenster-Raster (halb, fokus, mitte, drei, raster, stapel)
-#   kissa tipps [wort]    Windows → Linux-Spickzettel (mit Suchwort filtern)
-#   kissa backup [jetzt|einrichten|status|holen]  Sicherung auf den Tower (weckt ihn bei Bedarf)
+#   kissa mode [light|dark|auto]     Hell, dunkel oder automatisch nach Sonnenstand
+#   kissa mode location <lat> <lon>  Standort für "auto" (Standard: Hamburg)
+#   kissa theme [matcha|hojicha]     Theme direkt setzen (stellt den Modus auf light/dark)
+#   kissa tile [layout]   Fenster-Raster (half, focus, center, thirds, grid, stack)
+#   kissa tips [wort]     Windows → Linux-Spickzettel (mit Suchwort filtern)
+#   kissa backup [now|setup|status|restore [pfad]]  Sicherung auf den Tower (weckt ihn bei Bedarf)
+#   kissa rewind [pfad]   Stündliche Snapshots von /home durchstöbern, Datei zurückholen
+#   kissa dotfiles [setup [repo]|save|pull|status|add <datei>]  Einstellungen in Git (chezmoi)
+#   kissa finger [setup|status|off]  Fingerabdruck für Anmeldung, sudo und Sperrbildschirm
+#   kissa ai [on|off|chat|model|list|tower <host>|tower off|status]  Lokale Sprachmodelle (Ollama)
 #   kissa info            Systemübersicht (fastfetch)
-#   kissa tee [text]      Der Panda sagt etwas
+#   kissa say [text]      Der Panda sagt etwas
 #   kissa box [ubuntu|rocky|fedora]  Anderes Linux im Terminal (distrobox)
 #   kissa lab up [gitops]|down       Lokaler Kubernetes-Cluster (kind, optional mit Flux)
 #   kissa setup           Terminal, Prompt und Theme für deinen Benutzer einrichten
 #   kissa layout          Seitenleiste + Notch wiederherstellen
-#   kissa glas an|aus     Leichte Transparenz für Fenster und Menüs
+#   kissa glass on|off    Leichte Transparenz für Fenster und Menüs
 set -euo pipefail
 
 CONF="${XDG_CONFIG_HOME:-$HOME/.config}"
@@ -80,19 +84,24 @@ sun() {
   local h; h=$(date +%-H); if (( h >= 7 && h < 19 )); then echo "tag 07:00 19:00"; else echo "nacht 07:00 19:00"; fi
 }
 
-mode() { cat "$CONF/kissa/modus" 2>/dev/null || echo zeit; }
+# Gespeichert in ~/.config/kissa/modus (ältere Versionen schrieben hell/dunkel/zeit)
+mode() {
+  case $(cat "$CONF/kissa/modus" 2>/dev/null || echo auto) in
+    light|hell) echo light;; dark|dunkel) echo dark;; *) echo auto;;
+  esac
+}
 
 # Welches Theme passt gerade zum Modus?
 wanted_theme() {
   case $(mode) in
-    hell) echo matcha;; dunkel) echo hojicha;;
+    light) echo matcha;; dark) echo hojicha;;
     *) if [[ $(sun | cut -d' ' -f1) == tag ]]; then echo matcha; else echo hojicha; fi;;
   esac
 }
 
 # Gesetzt wird das ganze Wallpaper-Paket (images + images_dark), nicht ein einzelnes Bild:
 # Plasma nimmt dann selbst die Tag- oder Nachtversion passend zum Farbschema – auch wenn
-# hell/dunkel über die Systemeinstellungen statt über "kissa modus" umgestellt wird.
+# hell/dunkel über die Systemeinstellungen statt über "kissa mode" umgestellt wird.
 wallpaper_for() {   # <theme> [jahreszeit]
   local pkg="$WALLPAPERS/Kissa-${2:-$(season)}"
   [[ -d $pkg/contents ]] || pkg="$WALLPAPERS/Kissa"
@@ -106,32 +115,32 @@ set_wallpaper() {
   else warn "Hintergrundbild nicht gesetzt (läuft Plasma?)"; fi
 }
 
-cmd_modus() {
+cmd_mode() {
   local m="${1:-}"
-  if [[ $m == ort ]]; then
-    [[ ${2:-} =~ ^-?[0-9.]+$ && ${3:-} =~ ^-?[0-9.]+$ ]] || { warn "kissa modus ort <breite> <länge>  (z. B. 51.34 12.37 für Leipzig)"; return 1; }
+  if [[ $m == location ]]; then
+    [[ ${2:-} =~ ^-?[0-9.]+$ && ${3:-} =~ ^-?[0-9.]+$ ]] || { warn "kissa mode location <lat> <lon>  (z. B. 51.34 12.37 für Leipzig)"; return 1; }
     mkdir -p "$CONF/kissa" && echo "$2 $3" > "$CONF/kissa/ort"
-    ok "Standort gespeichert: $2, $3"; m=zeit
+    ok "Standort gespeichert: $2, $3"; m=auto
   fi
   if [[ -z $m ]]; then
     if has gum; then
       m=$(gum choose --header "Wie soll kissa aussehen? (gerade: $(mode))" --cursor.foreground "$RUST" \
-          "☀️  hell" "🌙 dunkel" "🕰️  zeit (nach Sonnenstand)") || return 0
-      case $m in *hell) m=hell;; *dunkel) m=dunkel;; *) m=zeit;; esac
-    else read -rp "hell, dunkel oder zeit? " m; fi
+          "☀️  light (hell)" "🌙 dark (dunkel)" "🕰️  auto (nach Sonnenstand)") || return 0
+      m=${m#* }; m=${m# }; m=${m%% *}
+    else read -rp "light, dark oder auto? " m; fi
   fi
-  case $m in hell|dunkel|zeit) ;; *) warn "kissa modus hell | dunkel | zeit"; return 1;; esac
+  case $m in light|dark|auto) ;; *) warn "kissa mode light | dark | auto"; return 1;; esac
   mkdir -p "$CONF/kissa" && echo "$m" > "$CONF/kissa/modus"
   title "Modus → $m"
-  if [[ $m == zeit ]]; then
+  if [[ $m == auto ]]; then
     local s; read -ra s <<<"$(sun)"
     note "Sonnenaufgang ${s[1]}, Sonnenuntergang ${s[2]} – gerade ist ${s[0]}."
-    note "Standort ändern: kissa modus ort <breite> <länge>"
+    note "Standort ändern: kissa mode location <lat> <lon>"
   fi
   apply_auto force
 }
 
-# Vom Timer aufgerufen (alle 10 Minuten): Theme und Jahreszeiten-Bild nur bei Änderung setzen
+# Vom Timer aufgerufen (kissa tick, alle 10 Minuten): Theme und Jahreszeiten-Bild nur bei Änderung setzen
 apply_auto() {
   local force=${1:-} t s state
   t=$(wanted_theme); s=$(season); state="$t $s"
@@ -140,10 +149,11 @@ apply_auto() {
   mkdir -p "$CACHE/kissa" && echo "$state" > "$CACHE/kissa/auto-state"
 }
 
-cmd_auto() {
+cmd_tick() {
   [[ -f $CONF/kissa/setup-done ]] || return 0                 # noch nicht eingerichtet
   pgrep -u "$USER" -x plasmashell >/dev/null || return 0      # kein Desktop
   cmd_sync                                                    # Wechsel in der Oberfläche nachziehen
+  QUIET=1 migrate || true                                     # Neues aus Image-Updates nachrüsten
   QUIET=1 apply_auto "${1:-}"
 }
 
@@ -156,9 +166,9 @@ cmd_theme() {
   case $t in matcha|hojicha) ;; *) warn "Unbekanntes Theme: $t (matcha oder hojicha)"; return 1;; esac
   # Wer das Theme von Hand setzt, will es behalten: Modus passend auf hell/dunkel stellen
   mkdir -p "$CONF/kissa"
-  if [[ $t == matcha ]]; then echo hell > "$CONF/kissa/modus"; else echo dunkel > "$CONF/kissa/modus"; fi
+  if [[ $t == matcha ]]; then echo light > "$CONF/kissa/modus"; else echo dark > "$CONF/kissa/modus"; fi
   apply_theme "$t" "${2:-}"
-  note "Automatisch nach Tageszeit wechseln: kissa modus zeit"
+  note "Automatisch nach Tageszeit wechseln: kissa mode auto"
 }
 
 # KDE koppeln: Der Hell/Dunkel-Schalter der Systemeinstellungen (Schnelleinstellungen,
@@ -206,7 +216,30 @@ apply_terminal() {
   if has kwriteconfig6; then
     kwriteconfig6 --file konsolerc --group "Desktop Entry" --key DefaultProfile "kissa-$t.profile" && ok "Terminal-Profil"
   fi
+  cava_colors "$t"
   konsole_live "$t"
+}
+
+# cava (Audio-Visualizer): Verlauf in den Farben der Teesorte. Die Datei gehört kissa.
+cava_colors() {
+  has cava || return 0
+  local a b
+  if [[ $1 == hojicha ]]; then a="#F0B6C1"; b="#D06A35"; else a="#7A9A4F"; b="#B4637A"; fi
+  mkdir -p "$CONF/cava"
+  cat > "$CONF/cava/config" <<EOF
+# kissa – wird bei jedem Theme-Wechsel neu geschrieben
+[general]
+framerate = 60
+bar_width = 2
+bar_spacing = 1
+
+[color]
+gradient = 1
+gradient_count = 2
+gradient_color_1 = '$a'
+gradient_color_2 = '$b'
+EOF
+  ok "cava"
 }
 
 # Offene Konsole-Fenster umfärben: jede Sitzung bekommt per D-Bus das passende Profil.
@@ -226,7 +259,7 @@ konsole_live() {
 }
 
 # Hell/Dunkel wurde in den Systemeinstellungen umgestellt (kissa-sync.path beobachtet kdeglobals):
-# Terminal nachziehen und – außer im Modus "zeit" – den Modus mitnehmen.
+# Terminal nachziehen und – außer im Modus "auto" – den Modus mitnehmen.
 cmd_sync() {
   local cs lnf t
   [[ -f $CONF/kissa/setup-done ]] || return 0
@@ -241,7 +274,7 @@ cmd_sync() {
   QUIET=1 THEME=$t
   mkdir -p "$CONF/kissa" && echo "$t" > "$CONF/kissa/theme"
   case $(mode) in
-    hell|dunkel) if [[ $t == matcha ]]; then echo hell; else echo dunkel; fi > "$CONF/kissa/modus";;
+    light|dark) if [[ $t == matcha ]]; then echo light; else echo dark; fi > "$CONF/kissa/modus";;
   esac
   set_wallpaper "$t"
   apply_terminal "$t"
@@ -250,30 +283,30 @@ cmd_sync() {
 # ---------- Fenster-Raster (KWin-Kacheln) ----------
 # Gespeichert in kwinrc unter [Tiling][<Arbeitsfläche>][<Bildschirm>]; KWin liest das beim Anmelden.
 declare -A TILES=(
-  [halb]='{"layoutDirection":"horizontal","tiles":[{"width":0.5},{"width":0.5}]}'
-  [fokus]='{"layoutDirection":"horizontal","tiles":[{"width":0.66},{"width":0.34}]}'
-  [mitte]='{"layoutDirection":"horizontal","tiles":[{"width":0.2},{"width":0.6},{"width":0.2}]}'
-  [drei]='{"layoutDirection":"horizontal","tiles":[{"width":0.333},{"width":0.334},{"width":0.333}]}'
-  [raster]='{"layoutDirection":"horizontal","tiles":[{"width":0.5,"layoutDirection":"vertical","tiles":[{"height":0.5},{"height":0.5}]},{"width":0.5,"layoutDirection":"vertical","tiles":[{"height":0.5},{"height":0.5}]}]}'
-  [stapel]='{"layoutDirection":"horizontal","tiles":[{"width":0.6},{"width":0.4,"layoutDirection":"vertical","tiles":[{"height":0.5},{"height":0.5}]}]}'
+  [half]='{"layoutDirection":"horizontal","tiles":[{"width":0.5},{"width":0.5}]}'
+  [focus]='{"layoutDirection":"horizontal","tiles":[{"width":0.66},{"width":0.34}]}'
+  [center]='{"layoutDirection":"horizontal","tiles":[{"width":0.2},{"width":0.6},{"width":0.2}]}'
+  [thirds]='{"layoutDirection":"horizontal","tiles":[{"width":0.333},{"width":0.334},{"width":0.333}]}'
+  [grid]='{"layoutDirection":"horizontal","tiles":[{"width":0.5,"layoutDirection":"vertical","tiles":[{"height":0.5},{"height":0.5}]},{"width":0.5,"layoutDirection":"vertical","tiles":[{"height":0.5},{"height":0.5}]}]}'
+  [stack]='{"layoutDirection":"horizontal","tiles":[{"width":0.6},{"width":0.4,"layoutDirection":"vertical","tiles":[{"height":0.5},{"height":0.5}]}]}'
 )
 declare -A TILES_PIC=(
-  [halb]=$'┌─────┬─────┐\n│     │     │\n│     │     │\n└─────┴─────┘'
-  [fokus]=$'┌───────┬───┐\n│       │   │\n│       │   │\n└───────┴───┘'
-  [mitte]=$'┌──┬──────┬──┐\n│  │      │  │\n│  │      │  │\n└──┴──────┴──┘'
-  [drei]=$'┌───┬───┬───┐\n│   │   │   │\n│   │   │   │\n└───┴───┴───┘'
-  [raster]=$'┌─────┬─────┐\n│     │     │\n├─────┼─────┤\n│     │     │\n└─────┴─────┘'
-  [stapel]=$'┌───────┬───┐\n│       │   │\n│       ├───┤\n│       │   │\n└───────┴───┘'
+  [half]=$'┌─────┬─────┐\n│     │     │\n│     │     │\n└─────┴─────┘'
+  [focus]=$'┌───────┬───┐\n│       │   │\n│       │   │\n└───────┴───┘'
+  [center]=$'┌──┬──────┬──┐\n│  │      │  │\n│  │      │  │\n└──┴──────┴──┘'
+  [thirds]=$'┌───┬───┬───┐\n│   │   │   │\n│   │   │   │\n└───┴───┴───┘'
+  [grid]=$'┌─────┬─────┐\n│     │     │\n├─────┼─────┤\n│     │     │\n└─────┴─────┘'
+  [stack]=$'┌───────┬───┐\n│       │   │\n│       ├───┤\n│       │   │\n└───────┴───┘'
 )
 
-cmd_fenster() {
+cmd_tile() {
   local l="${1:-}" name
   if [[ -z $l ]]; then
     if has gum; then
-      l=$(gum choose --header "Welches Fenster-Raster?" --cursor.foreground "$RUST" halb fokus mitte drei raster stapel) || return 0
-    else read -rp "halb, fokus, mitte, drei, raster oder stapel? " l; fi
+      l=$(gum choose --header "Welches Fenster-Raster?" --cursor.foreground "$RUST" half focus center thirds grid stack) || return 0
+    else read -rp "half, focus, center, thirds, grid oder stack? " l; fi
   fi
-  [[ -n ${TILES[$l]:-} ]] || { warn "Unbekanntes Raster: $l (halb, fokus, mitte, drei, raster, stapel)"; return 1; }
+  [[ -n ${TILES[$l]:-} ]] || { warn "Unbekanntes Raster: $l (half, focus, center, thirds, grid, stack)"; return 1; }
   has kwriteconfig6 || { warn "kwriteconfig6 fehlt"; return 1; }
   title "Fenster-Raster → $l"
   if [[ -z $QUIET ]]; then if has gum; then gum style --foreground "$ACCENT" "${TILES_PIC[$l]}"; else echo "${TILES_PIC[$l]}"; fi; fi
@@ -307,7 +340,7 @@ cmd_fenster() {
 }
 
 # ---------- Spickzettel ----------
-cmd_tipps() {
+cmd_tips() {
   local q="${1:-}" file="$KISSA_SHARE/tipps.tsv" rows
   title "Windows → kissa"
   rows=$(grep -v '^#' "$file" | { if [[ -n $q ]]; then grep -i -- "$q" || true; else cat; fi; })
@@ -319,11 +352,11 @@ cmd_tipps() {
   else
     echo "$rows" | column -t -s $'\t'
   fi
-  [[ -n $q ]] || note "Suchen: kissa tipps <wort>   (z. B. kissa tipps netz)"
+  [[ -n $q ]] || note "Suchen: kissa tips <wort>   (z. B. kissa tips netz)"
 }
 
 # Ein Tipp pro Tag für die Begrüßung im Terminal
-cmd_tipp() {
+cmd_tip() {
   local file="$KISSA_SHARE/tipps.tsv" n line win lin hint
   [[ -f $file ]] || return 0
   n=$(grep -vc '^#' "$file")
@@ -397,14 +430,33 @@ restic_env() {
   export RESTIC_REST_USERNAME="$TOWER_USER"
   RESTIC_REST_PASSWORD="$(secret tower)"; export RESTIC_REST_PASSWORD
   export RESTIC_PASSWORD_COMMAND="secret-tool lookup kissa backup-repo"
-  [[ -n $RESTIC_REST_PASSWORD ]] || { warn "Tower-Passwort fehlt im Schlüsselbund – kissa backup einrichten"; return 1; }
+  [[ -n $RESTIC_REST_PASSWORD ]] || { warn "Tower-Passwort fehlt im Schlüsselbund – kissa backup setup"; return 1; }
 }
 tower_up() { curl -s -o /dev/null -m 3 "http://$TOWER_HOST:${TOWER_PORT:-8000}/" ; }
 last_backup() { cat "$BSTATE/backup-last" 2>/dev/null || echo 0; }
 
+# Systemstand fürs Backup: Das Betriebssystem selbst ist das Image (aus Git jederzeit neu baubar).
+# Eigene Änderungen am System liegen nur in /etc – die Liste und alle lesbaren geänderten
+# Dateien landen in ~/.local/state/kissa/system und damit im Backup. Dazu: welches Image, welche Apps.
+system_snapshot() {
+  local dst="$BSTATE/system" flag f
+  rm -rf "$dst"; mkdir -p "$dst/etc"
+  if has ostree && ostree admin config-diff > "$dst/etc-aenderungen.txt" 2>/dev/null; then
+    while read -r flag f; do
+      [[ $flag == D || -z $f ]] && continue
+      [[ -f /etc/$f && -r /etc/$f ]] || continue
+      install -D -m 0600 "/etc/$f" "$dst/etc/$f" 2>/dev/null || true
+    done < "$dst/etc-aenderungen.txt"
+  fi
+  has rpm-ostree && rpm-ostree status --json > "$dst/image.json" 2>/dev/null || true
+  has flatpak && flatpak list --app --columns=application,origin > "$dst/flatpaks.txt" 2>/dev/null || true
+  has brew && brew list -1 > "$dst/brew.txt" 2>/dev/null || true
+}
+
 backup_run() {
   local log="$BSTATE/backup.log" out
   mkdir -p "$BSTATE"
+  system_snapshot || true
   if ! out=$(systemd-inhibit --what=sleep:shutdown --who=kissa --why="Backup läuft" \
         restic backup "$HOME" --exclude-file=/usr/share/kissa/backup-exclude.txt --exclude-caches \
         --tag kissa --host "$(hostname)" 2>&1); then
@@ -467,7 +519,7 @@ backup_auto() {
   # Erinnerung, wenn es zu lange her ist (höchstens einmal am Tag)
   if (( age >= 7 * 24 )) && [[ $(cat "$BSTATE/backup-reminded" 2>/dev/null) != "$(date +%F)" ]]; then
     mkdir -p "$BSTATE" && date +%F > "$BSTATE/backup-reminded"
-    notify "Hoji vermisst ein Backup" "Seit $(( age / 24 )) Tagen keine Sicherung. Sobald du zu Hause bist, geht's automatisch – oder: kissa backup"
+    notify "Hoji vermisst ein Backup" "Seit $(( age / 24 )) Tagen keine Sicherung. Sobald du zu Hause bist, geht's automatisch – oder: kissa backup now"
   fi
   (( age >= 24 )) || return 0
   if [[ -n ${HOME_GATEWAY_MAC:-} && "$(gateway_mac || true)" != "$HOME_GATEWAY_MAC" ]]; then return 0; fi   # nicht zu Hause
@@ -484,19 +536,19 @@ backup_auto() {
 }
 
 cmd_backup() {
-  case "${1:-jetzt}" in
-    einrichten) backup_setup;;
+  case "${1:-now}" in
+    setup)      backup_setup;;
     auto)       QUIET=1 backup_auto;;
-    jetzt|"")   [[ -f $BCONF ]] || { warn "Noch nicht eingerichtet: kissa backup einrichten"; return 1; }
+    now|"")     [[ -f $BCONF ]] || { warn "Noch nicht eingerichtet: kissa backup setup"; return 1; }
                 title "Backup"; restic_env
                 if ! tower_up; then note "Tower schläft – ich wecke ihn …"; /usr/libexec/kissa-wol "$TOWER_MAC" >/dev/null; wait_for_tower || return 1; fi
                 note "Sichere dein Home-Verzeichnis …"; backup_run;;
-    status)     [[ -f $BCONF ]] || { warn "Noch nicht eingerichtet: kissa backup einrichten"; return 1; }
+    status)     [[ -f $BCONF ]] || { warn "Noch nicht eingerichtet: kissa backup setup"; return 1; }
                 title "Backup-Status"; restic_env
                 local last; last=$(last_backup)
                 if (( last > 0 )); then ok "Letztes Backup: $(date -d "@$last" '+%d.%m.%Y %H:%M')"; else warn "Noch kein Backup"; fi
                 if tower_up; then restic snapshots --compact --latest 10; else note "Tower ist aus – Liste der Sicherungen gibt's, wenn er läuft."; fi;;
-    holen)      [[ -f $BCONF ]] || { warn "Noch nicht eingerichtet"; return 1; }
+    restore)    [[ -f $BCONF ]] || { warn "Noch nicht eingerichtet"; return 1; }
                 title "Wiederherstellen"; restic_env
                 tower_up || { /usr/libexec/kissa-wol "$TOWER_MAC" >/dev/null; wait_for_tower || return 1; }
                 local what="${2:-}" target="$HOME/kissa-wiederhergestellt"
@@ -505,8 +557,221 @@ cmd_backup() {
                 restic restore latest --target "$target" ${what:+--include "$what"} \
                   && ok "Liegt in $target – von dort zurückkopieren, was du brauchst."
                 note "Ältere Stände durchstöbern: restic-Befehle mit kissa backup status ansehen";;
-    *) warn "kissa backup [jetzt|einrichten|status|holen [pfad]]"; return 1;;
+    *) warn "kissa backup [now|setup|status|restore [pfad]]"; return 1;;
   esac
+}
+
+# ---------- Zeitreise: stündliche Btrfs-Snapshots von /var/home (snapper) ----------
+cmd_rewind() {
+  has snapper || { warn "snapper fehlt"; return 1; }
+  if ! snapper -c home list >/dev/null 2>&1; then
+    warn "Zeitreise ist nicht eingerichtet (liegt /home auf Btrfs?)"
+    note "Details: journalctl -b -u kissa-snapshots-setup"; return 1
+  fi
+  local p="${1:-}" home_real rel snaps=() c n dir relp src target
+  home_real=$(realpath "$HOME"); rel=${home_real#/var/home/}
+  title "Rewind – Zeitreise"
+  mapfile -t snaps < <(snapper -c home --csvout --no-headers list --columns number,date,description 2>/dev/null \
+    | awk -F, '$1 != 0 {printf "%s · %s · %s\n", $1, $2, $3}' | tac)
+  (( ${#snaps[@]} )) || { warn "Noch keine Snapshots – der erste kommt zur vollen Stunde."; return 1; }
+  if [[ -n $p ]]; then
+    relp=$(realpath -m "$p"); relp=${relp#"$home_real"/}
+    # Nur Stände anbieten, in denen es die Datei gibt
+    local with=(); for c in "${snaps[@]}"; do [[ -e /var/home/.snapshots/${c%% *}/snapshot/$rel/$relp ]] && with+=("$c"); done
+    (( ${#with[@]} )) || { warn "„$relp“ steckt in keinem Snapshot."; return 1; }
+    snaps=("${with[@]}")
+  fi
+  if has gum; then c=$(gum choose --header "Welcher Stand?" --cursor.foreground "$RUST" --height 15 "${snaps[@]}") || return 0
+  else printf '%s\n' "${snaps[@]}" | head -n 15; read -rp "Nummer: " c; fi
+  n=${c%% *}; dir="/var/home/.snapshots/$n/snapshot/$rel"
+  if [[ -z $p ]]; then
+    ok "Stand $n: $dir"
+    note "Nur lesen – zum Zurückholen Dateien einfach herauskopieren."
+    if has dolphin; then (dolphin "$dir" >/dev/null 2>&1 &); else echo "$dir"; fi
+    return 0
+  fi
+  src="$dir/$relp"; target="$HOME/kissa-wiederhergestellt/zeitreise-$n/$relp"
+  mkdir -p "$(dirname "$target")"
+  cp -a "$src" "$target" && ok "Liegt in $target"
+  note "Vergleichen: diff -r \"$src\" \"$home_real/$relp\""
+}
+
+# ---------- Dotfiles: Einstellungen in einem privaten Git-Repo (chezmoi) ----------
+DOTFILES=(.bashrc .gitconfig .ssh/config .config/starship.toml .config/fastfetch/config.jsonc
+          .config/kissa/modus .config/kissa/ort .config/kissa/fenster .config/kissa/backup.conf
+          .config/kissa/ki .config/nvim)
+
+dotfiles_git() { git -C "$(chezmoi source-path)" "$@"; }
+
+dotfiles_setup() {
+  local url="${1:-}" src f name mail
+  src=$(chezmoi source-path 2>/dev/null || echo "$HOME/.local/share/chezmoi")
+  title "Dotfiles einrichten"
+  if [[ -d $src/.git ]]; then ok "Schon eingerichtet: $src"; note "kissa dotfiles save | pull | status"; return 0; fi
+  if [[ -n $url ]]; then
+    note "Hole deine Dotfiles aus $url – bei Unterschieden fragt chezmoi nach."
+    chezmoi init --apply "$url" && ok "Dotfiles übernommen"; return
+  fi
+  if [[ -z $(git config --global user.email || true) ]]; then
+    name=$(gum input --header "Dein Name für Git-Commits"); mail=$(gum input --header "Deine E-Mail für Git-Commits (z. B. die noreply-Adresse von GitHub)")
+    [[ -n $name && -n $mail ]] || { warn "Abgebrochen"; return 1; }
+    git config --global user.name "$name"; git config --global user.email "$mail"
+  fi
+  chezmoi init
+  for f in "${DOTFILES[@]}"; do [[ -e $HOME/$f ]] && chezmoi add "$HOME/$f" && ok "$f"; done
+  dotfiles_git add -A && dotfiles_git commit -qm "kissa: erste Dotfiles" && ok "Erster Stand gespeichert"
+  if has gh && gh auth status >/dev/null 2>&1; then
+    if confirm "Privates Repo „dotfiles“ auf GitHub anlegen und hochladen?"; then
+      gh repo create dotfiles --private --source "$src" --remote origin --push && ok "Liegt jetzt auf GitHub (privat)"
+    fi
+  else
+    note "GitHub verbinden: gh auth login – danach nochmal: kissa dotfiles setup"
+    note "Oder eigenes Repo: chezmoi git -- remote add origin <url> && kissa dotfiles save"
+  fi
+  note "Weitere Datei aufnehmen: kissa dotfiles add <datei>"
+}
+
+cmd_dotfiles() {
+  has chezmoi || { warn "chezmoi fehlt"; return 1; }
+  local a="${1:-status}"
+  [[ $a == setup ]] || [[ -d $(chezmoi source-path 2>/dev/null)/.git ]] \
+    || { warn "Noch nicht eingerichtet: kissa dotfiles setup [repo-url]"; return 1; }
+  case $a in
+    setup)      dotfiles_setup "${2:-}";;
+    save)       title "Dotfiles sichern"
+                chezmoi re-add
+                dotfiles_git add -A
+                if dotfiles_git diff --cached --quiet; then ok "Nichts Neues"; else
+                  dotfiles_git commit -qm "kissa: Dotfiles $(date '+%F %H:%M')" && ok "Gespeichert"; fi
+                if dotfiles_git remote get-url origin >/dev/null 2>&1; then spin "Hochladen …" chezmoi git -- push -q -u origin HEAD && ok "Hochgeladen"
+                else note "Kein Remote – nur lokal gespeichert"; fi;;
+    pull)       title "Dotfiles holen"; chezmoi update && ok "Auf dem neuesten Stand";;
+    status)     title "Dotfiles"; chezmoi status; dotfiles_git status -sb | head -n 1;;
+    add)        [[ -n ${2:-} ]] || { warn "kissa dotfiles add <datei>"; return 1; }
+                chezmoi add "$2" && ok "$2 aufgenommen – kissa dotfiles save nicht vergessen";;
+    *)          warn "kissa dotfiles [setup [repo]|save|pull|status|add <datei>]"; return 1;;
+  esac
+}
+
+# ---------- Fingerabdruck (fprintd) ----------
+cmd_finger() {
+  has fprintd-enroll || { warn "fprintd fehlt"; return 1; }
+  local out f
+  out=$(fprintd-list "$USER" 2>&1 || true)
+  if grep -qi "no devices" <<<"$out"; then
+    warn "Kein unterstützter Fingerabdrucksensor gefunden."
+    has lsusb && lsusb | grep -iE 'fingerprint|06cb:|27c6:|04f3:|138a:|1c7a:' | sed 's/^/  /' || true
+    note "Die USB-ID (z. B. 06cb:00e9) mit https://fprint.freedesktop.org/supported-devices.html abgleichen."
+    return 1
+  fi
+  case "${1:-setup}" in
+    setup)
+      title "Fingerabdruck"
+      f=right-index-finger
+      if has gum; then
+        case $(gum choose --header "Welcher Finger?" --cursor.foreground "$RUST" "rechter Zeigefinger" "linker Zeigefinger" "rechter Daumen" "linker Daumen" || true) in
+          "linker Zeigefinger") f=left-index-finger;; "rechter Daumen") f=right-thumb;; "linker Daumen") f=left-thumb;; "") return 0;;
+        esac
+      fi
+      note "Finger mehrmals auflegen und wieder anheben, bis „enroll-completed“ kommt."
+      fprintd-enroll -f "$f" "$USER" || { warn "Hat nicht geklappt – nochmal versuchen"; return 1; }
+      ok "Finger gespeichert"
+      if authselect current 2>/dev/null | grep -q with-fingerprint; then ok "Fingerabdruck ist schon für Login und sudo aktiv"
+      else
+        note "Jetzt für Anmeldung, sudo und Sperrbildschirm einschalten (fragt einmal nach dem Passwort):"
+        sudo authselect enable-feature with-fingerprint && sudo authselect apply-changes && ok "Aktiv"
+      fi
+      note "Testen: fprintd-verify   ·   Das Passwort geht immer noch."
+      ;;
+    status) title "Fingerabdruck"; echo "$out"
+            if authselect current 2>/dev/null | grep -q with-fingerprint; then ok "Für Login und sudo aktiv"; else note "Für Login und sudo aus"; fi;;
+    off)    title "Fingerabdruck aus"
+            confirm "Gespeicherte Finger löschen und Fingerabdruck-Anmeldung ausschalten?" || return 0
+            sudo authselect disable-feature with-fingerprint && sudo authselect apply-changes
+            fprintd-delete "$USER" >/dev/null 2>&1 || true
+            ok "Aus – Anmeldung nur noch mit Passwort";;
+    *)      warn "kissa finger [setup|status|off]"; return 1;;
+  esac
+}
+
+# ---------- Lokale KI (Ollama im Podman-Container, Quadlet kissa-ollama) ----------
+KI_CONF="$CONF/kissa/ki"
+KI_QUADLET=/etc/containers/systemd/users/kissa-ollama.container
+# Kleine Modelle, die mit 16 GB RAM und Intel-Grafik flüssig genug laufen
+KI_MODELLE=("qwen3:4b · Allrounder, gutes Deutsch (Standard)" "gemma3:4b · Google, gut für Texte"
+            "llama3.2:3b · klein und schnell" "qwen2.5-coder:3b · für Code")
+
+ki_load() { MODELL=qwen3:4b; SERVER=""; [[ -f $KI_CONF ]] && source "$KI_CONF"; return 0; }
+ki_save() { mkdir -p "$CONF/kissa"; printf 'MODELL=%q\nSERVER=%q\n' "$MODELL" "$SERVER" > "$KI_CONF"; }
+ki_url()  { echo "${SERVER:-http://127.0.0.1:11434}"; }
+ki_up()   { curl -s -m 3 -o /dev/null "$(ki_url)/api/version"; }
+ki_image() { sed -n 's/^Image=//p' "$KI_QUADLET"; }
+
+# ollama-Client: lokal im laufenden Container, für den Tower als Wegwerf-Container
+ollama_cli() {
+  local tty=(-i); [[ -t 0 && -t 1 ]] && tty=(-it)
+  if [[ -z $SERVER ]]; then podman exec "${tty[@]}" kissa-ollama ollama "$@"
+  else podman run --rm "${tty[@]}" --network host -e OLLAMA_HOST="$SERVER" "$(ki_image)" "$@"; fi
+}
+
+ki_start() {
+  [[ -n $SERVER ]] && { ki_up || { warn "$SERVER antwortet nicht"; return 1; }; return 0; }
+  ki_up && return 0
+  note "Beim ersten Mal wird das Ollama-Image geladen (einige GB)."
+  spin "Ollama startet …" systemctl --user start kissa-ollama.service || { warn "Start fehlgeschlagen: journalctl --user -u kissa-ollama"; return 1; }
+  local i; for i in $(seq 1 30); do ki_up && return 0; sleep 1; done
+  warn "Ollama antwortet nicht – journalctl --user -u kissa-ollama"; return 1
+}
+
+ki_has_model() { ollama_cli list 2>/dev/null | awk 'NR>1 {print $1}' | grep -qx "$1"; }
+
+ki_pull() {
+  ki_has_model "$1" && return 0
+  note "Lade $1 – das dauert ein paar Minuten."
+  ollama_cli pull "$1"
+}
+
+cmd_ai() {
+  ki_load
+  case "${1:-chat}" in
+    on)     title "KI an"; ki_start && ok "Ollama läuft: $(ki_url)" && note "Chat: kissa ai chat · Für VS Code & Co.: $(ki_url)";;
+    off)    title "KI aus"; systemctl --user stop kissa-ollama.service && ok "Ollama gestoppt – Speicher wieder frei";;
+    chat)   ki_start || return 1
+            local m="${2:-$MODELL}"; ki_pull "$m" || return 1
+            note "Chat mit $m – raus mit /bye"
+            ollama_cli run "$m";;
+    model)  local m="${2:-}"
+            if [[ -z $m ]]; then
+              if has gum; then m=$(gum choose --header "Welches Modell? (gerade: $MODELL)" --cursor.foreground "$RUST" "${KI_MODELLE[@]}") || return 0
+              else printf '%s\n' "${KI_MODELLE[@]}"; read -rp "Modell: " m; fi
+              m=${m%% *}
+            fi
+            ki_start || return 1; ki_pull "$m" || return 1
+            MODELL=$m; ki_save; ok "Standardmodell: $m";;
+    list)   ki_start || return 1; title "Modelle"; ollama_cli list;;
+    tower)  case "${2:-}" in
+              ""|off) SERVER=""; ki_save; ok "KI läuft wieder lokal";;
+              *)      SERVER="http://$2:11434"; ki_save
+                      if ki_up; then ok "KI nutzt jetzt den Tower: $SERVER"; else warn "$SERVER antwortet (noch) nicht – gespeichert ist es trotzdem"; fi;;
+            esac;;
+    status) title "KI"; note "Server: $(ki_url)   Modell: $MODELL"
+            if ki_up; then ok "läuft"; ollama_cli ps 2>/dev/null || true; else note "aus – kissa ai on"; fi;;
+    *)      warn "kissa ai [on|off|chat [modell]|model [name]|list|tower <host>|tower off|status]"; return 1;;
+  esac
+}
+
+# ---------- Nachrüsten: einmalige Schritte für schon eingerichtete Benutzer ----------
+# Läuft bei "kissa setup" und still über den Timer (kissa tick). Jeder Schritt nur einmal.
+migrate() {
+  local list="$CONF/kissa/nachgeruestet"
+  mkdir -p "$CONF/kissa"; touch "$list"
+  # Zen als Standardbrowser, sobald kissa-flatpaks ihn installiert hat
+  if ! grep -qx zen-standard "$list" && flatpak info app.zen_browser.zen >/dev/null 2>&1; then
+    has xdg-settings && xdg-settings set default-web-browser app.zen_browser.zen.desktop 2>/dev/null || true
+    has kwriteconfig6 && kwriteconfig6 --file kdeglobals --group General --key BrowserApplication app.zen_browser.zen.desktop
+    echo zen-standard >> "$list"; ok "Zen ist Standardbrowser"
+  fi
+  if ! grep -qx cava-farben "$list"; then cava_colors "$THEME"; echo cava-farben >> "$list"; fi
 }
 
 cmd_setup() {
@@ -535,21 +800,22 @@ cmd_setup() {
     kwriteconfig6 --file kdeglobals --group Sounds --key Theme kissa
     ok "Konsole als Standard-Terminal, kissa-Klänge"
   fi
-  cmd_glass an
-  [[ -f $CONF/kissa/modus ]] || echo zeit > "$CONF/kissa/modus"
+  cmd_glass on
+  [[ -f $CONF/kissa/modus ]] || echo auto > "$CONF/kissa/modus"
   apply_theme "$(wanted_theme)" --layout
-  [[ -f $CONF/kissa/fenster ]] || QUIET=1 cmd_fenster stapel || true
+  [[ -f $CONF/kissa/fenster ]] || QUIET=1 cmd_tile stack || true
   mkdir -p "$CACHE/kissa" && echo "$(wanted_theme) $(season)" > "$CACHE/kissa/auto-state"
+  migrate || true
   touch "$CONF/kissa/setup-done"
 }
 
 # Leichte Transparenz für Fenster und Menüs (KWin), Blur dahinter
 cmd_glass() {
-  local mode="${1:-an}" r=kwinrulesrc g=kissa-transparenz rules
+  local mode="${1:-on}" r=kwinrulesrc g=kissa-transparenz rules
   has kwriteconfig6 || { warn "kwriteconfig6 fehlt"; return 1; }
   rules=$(kreadconfig6 --file "$r" --group General --key rules 2>/dev/null || true)
   case $mode in
-    an)
+    on)
       kwriteconfig6 --file kwinrc --group Plugins --key translucencyEnabled true
       kwriteconfig6 --file kwinrc --group Plugins --key blurEnabled true
       for key in Menus DropdownMenus PopupMenus ComboboxPopups TornOffMenus; do
@@ -566,16 +832,16 @@ cmd_glass() {
       kwriteconfig6 --file "$r" --group "$g" --key opacityinactiverule 2
       if [[ ",$rules," != *",$g,"* ]]; then rules="${rules:+$rules,}$g"; fi
       ;;
-    aus)
+    off)
       kwriteconfig6 --file kwinrc --group Plugins --key translucencyEnabled false
       rules=$(tr ',' '\n' <<<"$rules" | grep -vx "$g" | paste -sd, - || true)
       ;;
-    *) warn "kissa glas an | aus"; return 1;;
+    *) warn "kissa glass on | off"; return 1;;
   esac
   kwriteconfig6 --file "$r" --group General --key rules "$rules"
   kwriteconfig6 --file "$r" --group General --key count "$(tr ',' '\n' <<<"$rules" | grep -c . || true)"
   dbus-send --session --dest=org.kde.KWin --type=method_call /KWin org.kde.KWin.reconfigure 2>/dev/null || true
-  ok "Transparenz $mode"
+  if [[ $mode == on ]]; then ok "Transparenz an"; else ok "Transparenz aus"; fi
 }
 
 cmd_menu() {
@@ -584,12 +850,14 @@ cmd_menu() {
   local c
   c=$(gum choose --cursor.foreground "$RUST" --selected.foreground "$ACCENT" \
       "🍵 Status" "⬆️  Update" "↩️  Rollback" "🌗 Hell / Dunkel / Zeit" "🪟 Fenster-Raster" "✨ Transparenz an/aus" \
-      "💾 Backup jetzt" "💡 Windows-Spickzettel" "🐾 Systeminfo" "📦 Anderes Linux (Box)" "⎈  K8s-Lab starten" "🧹 K8s-Lab stoppen" "Beenden") || return 0
+      "💾 Backup jetzt" "🕰️  Zeitreise (Snapshots)" "🗂️  Dotfiles sichern" "🤖 KI-Chat" "👆 Fingerabdruck" \
+      "💡 Windows-Spickzettel" "🐾 Systeminfo" "📦 Anderes Linux (Box)" "⎈  K8s-Lab starten" "🧹 K8s-Lab stoppen" "Beenden") || return 0
   case $c in
     *Status*) cmd_status;; *Update*) cmd_update;; *Rollback*) cmd_rollback;;
-    *Dunkel*) cmd_modus;; *Raster*) cmd_fenster;;
-    *Transparenz*) if gum confirm "Transparenz einschalten?"; then cmd_glass an; else cmd_glass aus; fi;;
-    *Backup*) cmd_backup jetzt;; *Spickzettel*) cmd_tipps;; *Systeminfo*) fastfetch;; *Box*) cmd_box;;
+    *Dunkel*) cmd_mode;; *Raster*) cmd_tile;;
+    *Transparenz*) if gum confirm "Transparenz einschalten?"; then cmd_glass on; else cmd_glass off; fi;;
+    *Backup*) cmd_backup now;; *Zeitreise*) cmd_rewind;; *Dotfiles*) cmd_dotfiles save;;
+    *KI-Chat*) cmd_ai chat;; *Fingerabdruck*) cmd_finger;; *Spickzettel*) cmd_tips;; *Systeminfo*) fastfetch;; *Box*) cmd_box;;
     *starten*) cmd_lab up;; *stoppen*) cmd_lab down;;
   esac
 }
@@ -599,21 +867,25 @@ case "${1:-}" in
   status)      cmd_status;;
   update)      cmd_update;;
   rollback)    cmd_rollback;;
-  modus|mode)  shift; cmd_modus "$@";;
-  auto)        shift; cmd_auto "${1:-}";;
+  mode)        shift; cmd_mode "$@";;
+  tick)        shift; cmd_tick "${1:-}";;
   theme)       shift; cmd_theme "${1:-}";;
   sync)        cmd_sync;;
-  fenster)     shift; cmd_fenster "${1:-}";;
-  tipps)       shift; cmd_tipps "${1:-}";;
-  tipp)        cmd_tipp;;
+  tile)        shift; cmd_tile "${1:-}";;
+  tips)        shift; cmd_tips "${1:-}";;
+  tip)         cmd_tip;;
   backup)      shift; cmd_backup "$@";;
+  rewind)      shift; cmd_rewind "${1:-}";;
+  dotfiles)    shift; cmd_dotfiles "$@";;
+  finger)      shift; cmd_finger "${1:-}";;
+  ai)          shift; cmd_ai "$@";;
   info)        fastfetch;;
-  tee)         shift; pandasay "$@";;
+  say)         shift; pandasay "$@";;
   box)         shift; cmd_box "${1:-}";;
   lab)         shift; cmd_lab "${1:-up}" "${2:-}";;
   setup)       shift; cmd_setup "${1:-}";;
   layout)      apply_theme "$THEME" --layout;;
-  glas)        shift; cmd_glass "${1:-an}";;
+  glass)       shift; cmd_glass "${1:-on}";;
   -h|--help|help) usage;;
   *)           warn "Unbekannter Befehl: $1"; usage; exit 1;;
 esac

@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# kissa – richtet einmalig stündliche Btrfs-Snapshots für /var/home ein (snapper, Config "home").
+# Läuft beim Start als Systemdienst, solange es /etc/snapper/configs/home noch nicht gibt.
+# Ohne Btrfs (oder wenn /var/home kein eigenes Subvolume ist) passiert nichts.
+set -euo pipefail
+
+if [[ $(findmnt -n -o FSTYPE --target /var/home) != btrfs ]]; then
+  echo "kissa-snapshots: /var/home liegt nicht auf Btrfs – keine Snapshots"; exit 0
+fi
+if ! btrfs subvolume show /var/home >/dev/null 2>&1; then
+  echo "kissa-snapshots: /var/home ist kein eigenes Btrfs-Subvolume – keine Snapshots"; exit 0
+fi
+
+snapper -c home create-config /var/home
+# Behalten: 12 Stunden, 7 Tage, 4 Wochen – ältere räumt snapper-cleanup.timer weg
+snapper -c home set-config \
+  TIMELINE_CREATE=yes TIMELINE_CLEANUP=yes \
+  TIMELINE_MIN_AGE=1800 \
+  TIMELINE_LIMIT_HOURLY=12 TIMELINE_LIMIT_DAILY=7 TIMELINE_LIMIT_WEEKLY=4 \
+  TIMELINE_LIMIT_MONTHLY=0 TIMELINE_LIMIT_YEARLY=0 \
+  ALLOW_GROUPS=wheel SYNC_ACL=yes \
+  SPACE_LIMIT=0.3 FREE_LIMIT=0.2
+snapper -c home create --description "kissa: erster Snapshot" --cleanup-algorithm timeline
+echo "kissa-snapshots: eingerichtet"

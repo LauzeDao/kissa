@@ -15,7 +15,8 @@ check() { # check "Beschreibung" befehl args...
 section() { printf '\n── %s\n' "$1"; }
 
 section "Programme"
-for bin in kissa pandasay starship gum kind kubectl k9s tofu helm flux stackit glab code distrobox fastfetch podman docker jq; do
+for bin in kissa pandasay starship gum kind kubectl k9s tofu helm flux stackit glab code distrobox fastfetch podman docker jq \
+           uv gh nvim chezmoi cava mpv yt-dlp locate tree lsusb smartctl compsize snapper fprintd-enroll authselect; do
   check "$bin vorhanden" command -v "$bin"
 done
 # Versionsaufrufe fangen kaputte Downloads ab (falsche Architektur, abgeschnittene Datei)
@@ -31,6 +32,9 @@ check "stackit startet"    stackit --version
 check "glab startet"       env HOME=/tmp glab --version   # glab legt beim Start ~/.config/glab-cli an; /root zeigt im Image auf /var
 check "fastfetch startet"  fastfetch --version
 check "podman startet"     podman --version
+check "mpv startet"        mpv --version
+check "uv startet"         uv --version
+check "nvim startet"       nvim --version
 check "kissa help läuft"   kissa help
 
 section "Terminal"
@@ -40,7 +44,7 @@ if grep -qiE 'warn|error' <<<"$starship_out"; then fail "starship.toml lässt si
 else pass "starship.toml lässt sich fehlerfrei laden"; fi
 check "fastfetch-Vorlage vorhanden"    test -f /usr/share/kissa/skel/fastfetch/config.jsonc
 check "Hoji (Terminal-Pixelbild)"      test -s /usr/share/kissa/hoji-matcha.ansi
-check "Tipps für 'kissa tipps'"        test -s /usr/share/kissa/tipps.tsv
+check "Tipps für 'kissa tips'"        test -s /usr/share/kissa/tipps.tsv
 check "Nerd Font installiert"          bash -c 'fc-list | grep -qi "JetBrainsMono Nerd"'
 
 section "Desktop"
@@ -64,6 +68,9 @@ check "restic vorhanden"               command -v restic
 check "secret-tool vorhanden"          command -v secret-tool
 check "Wake-on-LAN-Helfer"             test -x /usr/libexec/kissa-wol
 check "Backup-Ausnahmen"               test -s /usr/share/kissa/backup-exclude.txt
+check "Zeitreise-Einrichtung aktiviert" bash -c '[[ $(systemctl is-enabled kissa-snapshots-setup.service) == enabled ]]'
+check "snapper-Timer aktiviert"        bash -c '[[ $(systemctl is-enabled snapper-timeline.timer) == enabled ]]'
+check "Fingerabdruck-PAM (pam_fprintd)" bash -c 'ls /usr/lib64/security/pam_fprintd.so'
 
 section "Boot und Login"
 check "Plymouth-Theme kissa aktiv"     bash -c '[[ $(plymouth-set-default-theme) == kissa ]]'
@@ -87,7 +94,13 @@ check "SSH-Server aus"                 bash -c '[[ $(systemctl is-enabled sshd.s
 section "Apps"
 check "kissa-flatpaks.service aktiviert" bash -c '[[ $(systemctl is-enabled kissa-flatpaks.service) == enabled ]]'
 check "Flatpak-Liste vorhanden"        test -s /usr/share/kissa/flatpaks.list
-check "Firefox-Vorgaben gültiges JSON" jq -e . /usr/share/kissa/firefox-policies.json
+check "Browser-Vorgaben gültiges JSON" jq -e . /usr/share/kissa/browser-policies.json
+check "Zen in der Flatpak-Liste"      grep -qx app.zen_browser.zen /usr/share/kissa/flatpaks.list
+check "Ollama-Quadlet vorhanden"      test -f /etc/containers/systemd/users/kissa-ollama.container
+check "Ollama-Version eingesetzt"     bash -c '! grep -q @OLLAMA_VERSION@ /etc/containers/systemd/users/kissa-ollama.container'
+if [[ -x /usr/libexec/podman/quadlet ]]; then
+  check "Ollama-Quadlet ist gültig"   bash -c '/usr/libexec/podman/quadlet -dryrun -user 2>&1 | grep -q "kissa-ollama.service"'
+fi
 
 echo
 if ((fails)); then printf '\033[31m%d Prüfung(en) fehlgeschlagen.\033[0m\n' "$fails"; exit 1; fi
