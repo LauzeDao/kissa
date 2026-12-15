@@ -486,6 +486,12 @@ backup_setup() {
   mkdir -p "$CONF/kissa"
   printf 'TOWER_HOST=%q\nTOWER_PORT=8000\nTOWER_MAC=%q\nTOWER_USER=%q\nHOME_GATEWAY_MAC=%q\n' "$host" "$mac" "$user" "$gw" > "$BCONF"
   printf '%s' "$pass" | secret-tool store --label "kissa: Tower (rest-server)" kissa tower
+  if [[ -z $(secret backup-repo) ]] && gum confirm "Gibt es auf dem Tower schon ein kissa-Backup (z. B. vom alten Laptop)?" \
+       --affirmative "Ja – Schlüssel aus Bitwarden" --negative "Nein – neu anlegen"; then
+    repo=$(gum input --password --header "Backup-Schlüssel (Bitwarden-Notiz „kissa backup“)")
+    [[ -n $repo ]] || { warn "Abgebrochen"; return 1; }
+    printf '%s' "$repo" | secret-tool store --label "kissa: Backup-Schlüssel (restic)" kissa backup-repo
+  fi
   if [[ -z $(secret backup-repo) ]]; then
     repo=$(head -c 24 /dev/urandom | base64 | tr -d '/+=' | cut -c1-28)
     printf '%s' "$repo" | secret-tool store --label "kissa: Backup-Schlüssel (restic)" kissa backup-repo
@@ -498,7 +504,13 @@ backup_setup() {
   restic_env
   tower_up || { note "Tower nicht erreichbar – ich wecke ihn …"; /usr/libexec/kissa-wol "$mac" >/dev/null; wait_for_tower || return 1; }
   if restic cat config >/dev/null 2>&1; then ok "Vorhandenes Backup gefunden"
-  else spin "Backup-Speicher anlegen …" restic init && ok "Backup-Speicher angelegt"; fi
+  elif spin "Backup-Speicher anlegen …" restic init; then ok "Backup-Speicher angelegt"
+  else
+    # Speicher gibt es schon, aber der Schlüssel passt nicht: falschen Schlüssel vergessen
+    secret-tool clear kissa backup-repo 2>/dev/null || true
+    warn "Auf dem Tower liegt schon ein Backup, der Schlüssel passt aber nicht."
+    note "Nochmal: kissa backup setup – und den Schlüssel aus Bitwarden eingeben."; return 1
+  fi
   systemctl --user enable --now kissa-backup.timer >/dev/null 2>&1 || true
   ok "Automatik aktiv: stündliche Prüfung, Backup einmal am Tag"
   confirm "Erstes Backup jetzt starten? (dauert beim ersten Mal länger)" && backup_run

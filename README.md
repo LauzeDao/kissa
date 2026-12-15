@@ -1,6 +1,6 @@
 # 喫茶 kissa
 
-Mein eigenes Linux: Fedora Atomic mit KDE Plasma, gebaut als bootc-Container-Image auf Basis von [Universal Blue Aurora](https://getaurora.dev). Japanischer Paperlook in zwei Teesorten, Maskottchen ist **Hoji**, ein roter Panda.
+Mein eigenes Linux ([Handbuch](docs/HANDBUCH.md)): Fedora Atomic mit KDE Plasma, gebaut als bootc-Container-Image auf Basis von [Universal Blue Aurora](https://getaurora.dev). Japanischer Paperlook in zwei Teesorten, Maskottchen ist **Hoji**, ein roter Panda.
 
 | Theme | Grundton | Akzent |
 |---|---|---|
@@ -116,7 +116,8 @@ python tools/gen_plymouth.py assets/hoji-hojicha.png system_files/usr/share/plym
 ## Stand
 
 - [x] Design, Wallpaper, CLI, KDE-Farben, Bootsplash, Login
-- [x] GitHub-Repo + Actions (Build, cosign-Signatur, Push nach GHCR)
-- [ ] Erster erfolgreicher Build
+- [x] GitHub-Repo + Actions (Build, Test, cosign-Signatur, SBOM, Scan, Push nach GHCR)
+- [x] Zen, KI (Ollama), Rewind (Snapshots), Dotfiles, Fingerabdruck, englische Befehle
 - [ ] Installation auf dem Laptop
-- [ ] Renovate für Tool-Versionen
+
+Einrichtung auf einem neuen Laptop, Alltag, Stolperfallen und alle offenen Punkte: **[docs/HANDBUCH.md](docs/HANDBUCH.md)**
