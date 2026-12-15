@@ -1,5 +1,5 @@
 [Unit]
-Description=kissa: stündlich prüfen, ob ein Backup fällig ist
+Description=kissa: stündlich prüfen, ob ein Backup fällig ist (Tower an → sichern, Tower aus → 1× am Tag wecken)
 
 [Timer]
 OnStartupSec=5min

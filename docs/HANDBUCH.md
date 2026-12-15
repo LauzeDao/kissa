@@ -82,7 +82,11 @@ Einmalig am Windows-Tower (er muss **per LAN-Kabel** am Router hängen):
 4. **Wake-on-LAN im BIOS/UEFI** des Towers einschalten (heißt je nach Board „Wake on LAN“, „Power On By PCI-E“ o. ä.) – das kann das Skript nicht.
 5. Im Router dem Tower eine **feste IP** geben (DHCP-Reservierung), sonst findet ihn der Laptop irgendwann nicht mehr.
 
-Ablauf danach: Der Laptop prüft stündlich, sichert einmal am Tag – nur im Heimnetz, nicht bei Akku unter 30 %. Schläft der Tower, weckt der Laptop ihn zwischen 8 und 20 Uhr.
+Ablauf danach – zwei Stufen, nur im Heimnetz und nicht bei Akku unter 30 %:
+- **Tower läuft** (z. B. weil du am PC sitzt): Backup **jede Stunde** – kostet nichts extra. Abstand ändern: `kissa backup every 1h|3h|6h|12h|24h`.
+- **Tower schläft**: Der Laptop weckt ihn **höchstens einmal am Tag** (wenn das letzte Backup 24 h her ist, 8–20 Uhr). Danach fährt der Tower von selbst wieder herunter.
+
+**Wie die Daten rüberkommen:** restic auf dem Laptop liest `~`, zerlegt die Dateien in Stücke, lässt bekannte Stücke weg (nur Änderungen gehen raus), **verschlüsselt** alles mit dem Backup-Schlüssel und schickt es per HTTP über das Heimnetz an den rest-server auf dem Tower (Port 8000, Benutzer + Passwort). Der legt nur verschlüsselte Pakete in den Backup-Ordner – auf dem Tower ist davon nichts lesbar.
 
 ### 4. Erster Login – passiert von allein
 
@@ -137,6 +141,7 @@ Bitwarden-Erweiterung in Zen anmelden (EU-Server: `vault.bitwarden.eu`), Bitward
 | `kissa tile half\|focus\|center\|thirds\|grid\|stack` | Fenster-Raster, dann Fenster mit **Umschalt** ziehen |
 | `kissa glass on\|off` | Leichte Transparenz |
 | `kissa backup now\|status\|restore [pfad]` | Backup auf den Tower (weckt ihn per Wake-on-LAN) |
+| `kissa backup every 1h\|3h\|6h\|12h\|24h` | Wie oft gesichert wird, wenn der Tower läuft |
 | `kissa rewind [pfad]` | Alte Stände aus den stündlichen Snapshots holen |
 | `kissa dotfiles save\|pull\|status\|add <datei>` | Einstellungen in Git sichern / holen |
 | `kissa finger setup\|status\|off` | Fingerabdruck |
@@ -147,7 +152,7 @@ Bitwarden-Erweiterung in Zen anmelden (EU-Server: `vault.bitwarden.eu`), Bitward
 | `kissa tips [wort]` | Windows → Linux-Spickzettel |
 | `kissa info` / `kissa say <text>` | fastfetch / Hoji sagt etwas |
 
-Automatisch im Hintergrund: Hell/Dunkel und Jahreszeiten-Wallpaper (alle 10 Min.), Backup-Prüfung (stündlich, Sicherung 1× am Tag im Heimnetz), Snapshots (stündlich), Image-Updates (Aurora-Updater `uupd`).
+Automatisch im Hintergrund: Hell/Dunkel und Jahreszeiten-Wallpaper (alle 10 Min.), Backup (stündlich, wenn der Tower läuft; sonst 1× am Tag mit Wecken – nur im Heimnetz), Snapshots (stündlich), Image-Updates (Aurora-Updater `uupd`).
 
 ---
 
@@ -162,7 +167,7 @@ Automatisch im Hintergrund: Hell/Dunkel und Jahreszeiten-Wallpaper (alle 10 Min.
 **Backup und Daten**
 - Der **Backup-Schlüssel** existiert nur im Schlüsselbund und in Bitwarden. Ohne ihn ist das Backup verloren.
 - Der Tower nimmt nur hinzu (append-only), löschen kann der Laptop dort nichts – Schutz gegen Ransomware. Alte Stände aufräumen geht nur am Tower selbst.
-- Gesichert wird nur **zu Hause**. Unterwegs zählt kissa mit und erinnert nach 7 Tagen ohne Backup.
+- Gesichert wird nur **zu Hause**. Die Verbindung ist HTTP im Heimnetz: Die Daten sind durch restic verschlüsselt, das rest-server-Passwort selbst geht aber unverschlüsselt durchs LAN – deshalb ist Port 8000 am Tower nur fürs Heimnetz offen. Unterwegs zählt kissa mit und erinnert nach 7 Tagen ohne Backup.
 - Nicht im Backup: Caches, Container-Images, VMs, Ollama-Modelle (alles neu ladbar), siehe `backup-exclude.txt`.
 - Der Systemstand (`/etc`-Änderungen, Image, App-Listen) liegt vor jedem Backup in `~/.local/state/kissa/system`. Das System selbst ist das Image und muss nicht gesichert werden.
 - Snapshots (`kissa rewind`) liegen auf **derselben Platte** – schützen vor „versehentlich gelöscht“, nicht vor Plattentod oder Diebstahl. Dafür ist der Tower da.

@@ -10,6 +10,7 @@
 #   kissa tile [layout]   Fenster-Raster (half, focus, center, thirds, grid, stack)
 #   kissa tips [wort]     Windows → Linux-Spickzettel (mit Suchwort filtern)
 #   kissa backup [now|setup|status|restore [pfad]]  Sicherung auf den Tower (weckt ihn bei Bedarf)
+#   kissa backup every [1h|3h|6h|12h|24h]           Wie oft sichern, wenn der Tower läuft (Standard 1h)
 #   kissa rewind [pfad]   Stündliche Snapshots von /home durchstöbern, Datei zurückholen
 #   kissa dotfiles [setup [repo]|save|pull|status|add <datei>]  Einstellungen in Git (chezmoi)
 #   kissa finger [setup|status|off]  Fingerabdruck für Anmeldung, sudo und Sperrbildschirm
@@ -415,6 +416,11 @@ cmd_lab() {
 BCONF="$CONF/kissa/backup.conf"
 BSTATE="${XDG_STATE_HOME:-$HOME/.local/state}/kissa"
 WAKE_FROM=8 WAKE_UNTIL=20      # Tower nur zwischen 8 und 20 Uhr wecken
+WAKE_EVERY=24                  # … und höchstens einmal am Tag (Stunden seit dem letzten Backup)
+SLACK=600                      # 10 Minuten Spielraum, weil der Timer leicht schwankt
+
+# Abstand in Stunden, wenn der Tower ohnehin läuft (kissa backup every)
+backup_every() { local v; v=$(cat "$CONF/kissa/backup-every" 2>/dev/null || true); [[ $v =~ ^[0-9]+$ ]] && echo "$v" || echo 1; }
 
 secret() { secret-tool lookup kissa "$1" 2>/dev/null; }
 gateway_mac() {
@@ -467,7 +473,8 @@ backup_run() {
   date +%s > "$BSTATE/backup-last"
   local added; added=$(grep -o 'Added to the repository: .*' <<<"$out" | cut -d: -f2- | sed 's/^ *//')
   ok "Backup fertig (neu: ${added:-?})"
-  [[ -n $QUIET ]] && notify "Backup fertig 🐾" "Neu im Backup: ${added:-?}"
+  # Meldung nur, wenn der Tower extra geweckt wurde – stündliche Backups laufen still
+  [[ -n $QUIET && -n ${NOTIFY_DONE:-} ]] && notify "Backup fertig 🐾" "Neu im Backup: ${added:-?}"
   return 0
 }
 
@@ -512,7 +519,8 @@ backup_setup() {
     note "Nochmal: kissa backup setup – und den Schlüssel aus Bitwarden eingeben."; return 1
   fi
   systemctl --user enable --now kissa-backup.timer >/dev/null 2>&1 || true
-  ok "Automatik aktiv: stündliche Prüfung, Backup einmal am Tag"
+  ok "Automatik aktiv: alle $(backup_every) h, wenn der Tower läuft – sonst weckt kissa ihn einmal am Tag"
+  note "Abstand ändern: kissa backup every 1h|3h|6h|12h|24h"
   confirm "Erstes Backup jetzt starten? (dauert beim ersten Mal länger)" && backup_run
 }
 
@@ -522,29 +530,33 @@ wait_for_tower() {
   warn "Tower antwortet nicht (Wake-on-LAN im BIOS an? Kabel? IP richtig?)"; return 1
 }
 
-# Vom Timer: nur wenn fällig, zu Hause, Akku ok – und Tower an oder im Weckfenster
+# Vom Timer (stündlich). Zwei Stufen:
+#   Tower läuft schon      → sichern, sobald "every" Stunden um sind (Standard: jede Stunde)
+#   Tower schläft          → nur wecken, wenn das letzte Backup 24 h her ist und es 8–20 Uhr ist
+# Immer: nur zu Hause und nicht bei Akku unter 30 %.
 backup_auto() {
   [[ -f $BCONF ]] || return 0
   restic_env || return 0
-  local now last age h
-  now=$(date +%s); last=$(last_backup); age=$(( (now - last) / 3600 ))
+  local now last age_s age h
+  now=$(date +%s); last=$(last_backup); age_s=$(( now - last )); age=$(( age_s / 3600 ))
   # Erinnerung, wenn es zu lange her ist (höchstens einmal am Tag)
   if (( age >= 7 * 24 )) && [[ $(cat "$BSTATE/backup-reminded" 2>/dev/null) != "$(date +%F)" ]]; then
     mkdir -p "$BSTATE" && date +%F > "$BSTATE/backup-reminded"
     notify "Hoji vermisst ein Backup" "Seit $(( age / 24 )) Tagen keine Sicherung. Sobald du zu Hause bist, geht's automatisch – oder: kissa backup now"
   fi
-  (( age >= 24 )) || return 0
+  (( age_s >= $(backup_every) * 3600 - SLACK )) || return 0
   if [[ -n ${HOME_GATEWAY_MAC:-} && "$(gateway_mac || true)" != "$HOME_GATEWAY_MAC" ]]; then return 0; fi   # nicht zu Hause
   local bat; bat=$(cat /sys/class/power_supply/BAT*/capacity 2>/dev/null | head -n1 || true)
   if [[ -n $bat ]] && grep -q Discharging /sys/class/power_supply/BAT*/status 2>/dev/null && (( bat < 30 )); then return 0; fi
-  if ! tower_up; then
-    h=$(date +%-H)
-    (( h >= WAKE_FROM && h < WAKE_UNTIL )) || return 0
-    notify "Backup" "Hoji weckt den Tower 🐾"
-    /usr/libexec/kissa-wol "$TOWER_MAC" >/dev/null
-    wait_for_tower || { notify "Backup verschoben" "Der Tower ist nicht aufgewacht."; return 0; }
-  fi
-  backup_run || true
+  if tower_up; then backup_run || true; return 0; fi
+  # Tower schläft: höchstens einmal am Tag und nur tagsüber wecken
+  (( age_s >= WAKE_EVERY * 3600 - SLACK )) || return 0
+  h=$(date +%-H)
+  (( h >= WAKE_FROM && h < WAKE_UNTIL )) || return 0
+  notify "Backup" "Hoji weckt den Tower 🐾"
+  /usr/libexec/kissa-wol "$TOWER_MAC" >/dev/null
+  wait_for_tower || { notify "Backup verschoben" "Der Tower ist nicht aufgewacht."; return 0; }
+  NOTIFY_DONE=1 backup_run || true
 }
 
 cmd_backup() {
@@ -559,6 +571,7 @@ cmd_backup() {
                 title "Backup-Status"; restic_env
                 local last; last=$(last_backup)
                 if (( last > 0 )); then ok "Letztes Backup: $(date -d "@$last" '+%d.%m.%Y %H:%M')"; else warn "Noch kein Backup"; fi
+                note "Takt: alle $(backup_every) h, wenn der Tower läuft · sonst Wecken 1× am Tag ($WAKE_FROM–$WAKE_UNTIL Uhr)"
                 if tower_up; then restic snapshots --compact --latest 10; else note "Tower ist aus – Liste der Sicherungen gibt's, wenn er läuft."; fi;;
     restore)    [[ -f $BCONF ]] || { warn "Noch nicht eingerichtet"; return 1; }
                 title "Wiederherstellen"; restic_env
@@ -569,7 +582,17 @@ cmd_backup() {
                 restic restore latest --target "$target" ${what:+--include "$what"} \
                   && ok "Liegt in $target – von dort zurückkopieren, was du brauchst."
                 note "Ältere Stände durchstöbern: restic-Befehle mit kissa backup status ansehen";;
-    *) warn "kissa backup [now|setup|status|restore [pfad]]"; return 1;;
+    every)      local v="${2:-}"
+                if [[ -z $v ]]; then
+                  if has gum; then v=$(gum choose --header "Wie oft sichern, wenn der Tower läuft? (gerade: $(backup_every)h)" --cursor.foreground "$RUST" 1h 3h 6h 12h 24h) || return 0
+                  else read -rp "1h, 3h, 6h, 12h oder 24h? " v; fi
+                fi
+                v=${v%h}
+                [[ $v =~ ^(1|2|3|4|6|8|12|24)$ ]] || { warn "kissa backup every 1h|3h|6h|12h|24h"; return 1; }
+                mkdir -p "$CONF/kissa" && echo "$v" > "$CONF/kissa/backup-every"
+                ok "Backup alle $v h, wenn der Tower läuft"
+                note "Schläft der Tower, weckt kissa ihn weiterhin höchstens einmal am Tag ($WAKE_FROM–$WAKE_UNTIL Uhr).";;
+    *) warn "kissa backup [now|setup|status|restore [pfad]|every <n>h]"; return 1;;
   esac
 }
 
