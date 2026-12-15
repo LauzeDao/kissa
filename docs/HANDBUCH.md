@@ -19,16 +19,18 @@ Was im Image steckt und wie die Pipeline arbeitet, steht in der [README](../READ
 2. Der Laptop holt sich das Image mit `kissa update`; aktiv wird es beim **nächsten Neustart**. Das alte Image bleibt daneben liegen → `kissa rollback`.
 3. `/usr` ist schreibgeschützt. Eigene Änderungen am System gehören **ins Repo**, nicht per Hand auf den Laptop.
 4. Apps kommen als **Flatpak** (Liste: `system_files/usr/share/kissa/flatpaks.list`), Kommandozeilen-Kleinkram per **brew**, ganze andere Linuxe per **distrobox** (`kissa box`).
-5. Deine Daten (`/home`) und Einstellungen (`/etc`) bleiben bei Updates erhalten. Gesichert werden sie dreifach: stündliche Snapshots (`kissa rewind`), tägliches Backup auf den Tower (`kissa backup`), Dotfiles in Git (`kissa dotfiles`).
+5. Deine Daten (`/home`) und Einstellungen (`/etc`) bleiben bei Updates erhalten. Gesichert werden sie über stündliche Snapshots (`kissa rewind`, gleiche Platte) und Dotfiles in Git (`kissa dotfiles`). Ein Backup auf ein **zweites Gerät** fehlt noch – siehe [Offene Punkte](#offene-punkte).
 
 ---
 
 ## Neuer Laptop: Einrichtung Schritt für Schritt
 
-### 0. Vorher (am alten Rechner bzw. vor dem Wechsel)
+Ausgangslage: **nackter Laptop**, kissa kommt frisch drauf. Es gibt nichts zurückzuholen, kein Backup-Gerät und keinen Tower.
 
-- [ ] In **Bitwarden** liegen: Backup-Schlüssel (Notiz „kissa backup“), Tower-Passwort für den rest-server, GitHub-Zugang.
-- [ ] Letztes Backup frisch: `kissa backup now`, Dotfiles hochgeladen: `kissa dotfiles save`.
+### 0. Vorher
+
+- [ ] Wichtige Daten vom Laptop woanders sichern (die Installation löscht die ganze Platte).
+- [ ] **Bitwarden** ist eingerichtet (dort landen LUKS-Passwort und später weitere Schlüssel), GitHub-Zugang ist griffbereit.
 - [ ] **Fingerabdrucksensor prüfen** (geht auch vom Live-Stick): `lsusb | grep -i 06cb` → ID notieren und mit der [libfprint-Liste](https://fprint.freedesktop.org/supported-devices.html) abgleichen.
 
 ### 1. Installationsmedium
@@ -74,16 +76,16 @@ Das Image ist öffentlich, ein Login bei ghcr.io ist nicht nötig.
 ```bash
 kissa mode location 53.55 9.99    # Standort für Hell/Dunkel nach Sonnenstand (Beispiel Hamburg)
 gh auth login                     # GitHub: HTTPS, „Authenticate Git“ mit Ja
-kissa dotfiles setup https://github.com/LauzeDao/dotfiles.git   # vorhandene Dotfiles holen
-                                  # (beim allerersten Mal ohne URL: legt das Repo neu an)
-kissa backup setup                # Tower-IP/MAC + Passwort; „schon ein Backup?“ → Ja, Schlüssel aus Bitwarden
+kissa dotfiles setup               # legt das private Repo „dotfiles“ auf GitHub an und lädt den ersten Stand hoch
 kissa finger                      # nur wenn der Sensor unterstützt wird
 kissa ai model                    # Sprachmodell wählen und laden (mehrere GB)
 ```
 
 Bitwarden-Erweiterung in Zen anmelden (EU-Server: `vault.bitwarden.eu`), Bitwarden-App ebenso.
 
-Daten vom Tower zurückholen: `kissa backup restore ~/Dokumente` → landet in `~/kissa-wiederhergestellt/`, von dort zurückkopieren.
+`kissa backup` und `kissa ai tower` **überspringen** – beide brauchen ein zweites Gerät im Heimnetz, das es (noch) nicht gibt. Ohne Einrichtung bleiben sie still, es kommen keine Fehlermeldungen.
+
+**Später auf einem weiteren Laptop** (nicht beim ersten Mal): `kissa dotfiles setup https://github.com/LauzeDao/dotfiles.git` holt die Einstellungen zurück.
 
 ---
 
@@ -95,7 +97,6 @@ Daten vom Tower zurückholen: `kissa backup restore ~/Dokumente` → landet in `
 | Apps da | `flatpak list --app` | Zen, Obsidian, Bitwarden, Spotify, Pixelorama, LibreOffice, Podman Desktop – **kein** Firefox |
 | Browser-Vorgaben | in Zen `about:policies` | Status „Aktiv“, uBlock + Bitwarden installiert, Suche DuckDuckGo |
 | Snapshots | `kissa rewind` | Liste mit mindestens einem Stand |
-| Backup | `kissa backup status` | Letztes Backup mit Datum |
 | Fingerabdruck | `kissa finger status` | Finger gespeichert, „für Login und sudo aktiv“ |
 | KI | `kissa ai chat` | Antwortet. `kissa ai status` zeigt, ob GPU oder CPU rechnet |
 | Firewall | `sudo firewall-cmd --get-default-zone` | `kissa` |
@@ -114,12 +115,12 @@ Daten vom Tower zurückholen: `kissa backup restore ~/Dokumente` → landet in `
 | `kissa theme matcha\|hojicha` | Theme direkt setzen |
 | `kissa tile half\|focus\|center\|thirds\|grid\|stack` | Fenster-Raster, dann Fenster mit **Umschalt** ziehen |
 | `kissa glass on\|off` | Leichte Transparenz |
-| `kissa backup now\|status\|restore [pfad]` | Backup auf den Tower (weckt ihn per Wake-on-LAN) |
-| `kissa rewind [pfad]` | Alte Stände aus den stündlichen Snapshots holen – ohne Tower |
+| `kissa backup now\|status\|restore [pfad]` | Backup auf ein zweites Gerät – erst nutzbar, wenn es eins gibt (siehe Offene Punkte) |
+| `kissa rewind [pfad]` | Alte Stände aus den stündlichen Snapshots holen |
 | `kissa dotfiles save\|pull\|status\|add <datei>` | Einstellungen in Git sichern / holen |
 | `kissa finger setup\|status\|off` | Fingerabdruck |
 | `kissa ai on\|off\|chat\|model\|list\|status` | Lokale Sprachmodelle (API für Editoren: `http://127.0.0.1:11434`) |
-| `kissa ai tower <ip>` / `kissa ai tower off` | KI auf dem Tower statt lokal |
+| `kissa ai tower <ip>` / `kissa ai tower off` | KI auf einem anderen Rechner im Netz statt lokal (sobald es einen gibt) |
 | `kissa box ubuntu\|rocky\|fedora` | Anderes Linux im Terminal |
 | `kissa lab up [gitops]` / `kissa lab down` | Lokaler Kubernetes-Cluster (kind, optional Flux) |
 | `kissa tips [wort]` | Windows → Linux-Spickzettel |
@@ -138,21 +139,19 @@ Automatisch im Hintergrund: Hell/Dunkel und Jahreszeiten-Wallpaper (alle 10 Min.
 - Schnell lokal ausprobieren: `podman build -t localhost/kissa:dev .` und in einer VM testen.
 
 **Backup und Daten**
-- Der **Backup-Schlüssel** existiert nur im Schlüsselbund und in Bitwarden. Ohne ihn ist das Backup verloren.
-- Der Tower nimmt nur hinzu (append-only), löschen kann der Laptop dort nichts – Schutz gegen Ransomware. Alte Stände aufräumen geht nur am Tower selbst.
-- Nicht im Backup: Caches, Container-Images, VMs, Ollama-Modelle (alles neu ladbar), siehe `backup-exclude.txt`.
-- Der Systemstand (`/etc`-Änderungen, Image, App-Listen) liegt vor jedem Backup in `~/.local/state/kissa/system`.
-- Snapshots (`kissa rewind`) liegen auf **derselben Platte** – schützen vor „versehentlich gelöscht“, nicht vor Plattentod oder Diebstahl. Dafür ist der Tower da.
+- **Aktuell gibt es kein Backup auf ein zweites Gerät.** Snapshots (`kissa rewind`) liegen auf **derselben Platte** – sie helfen bei „versehentlich gelöscht oder überschrieben“, aber nicht bei Plattendefekt, Diebstahl oder Verlust. Bis ein Backup-Ziel steht: Wichtiges zusätzlich in Git (Code, Dotfiles) bzw. Obsidian-Vault in ein Git-Repo.
+- Das System selbst muss nicht gesichert werden – es ist das Image und lässt sich jederzeit neu installieren.
+- Sobald `kissa backup` ein Ziel hat: Der **Backup-Schlüssel** existiert dann nur im Schlüsselbund und in Bitwarden – ohne ihn ist das Backup verloren. Nicht gesichert werden Caches, Container-Images, VMs und Ollama-Modelle (`backup-exclude.txt`); der Systemstand (`/etc`-Änderungen, Image, App-Listen) kommt über `~/.local/state/kissa/system` mit.
 
 **Geheimnisse**
-- Passwörter für Tower und Backup liegen im KDE-Schlüsselbund (`secret-tool`), nicht in Dateien. `~/.config/kissa/backup.conf` enthält nur IP/MAC und darf in die Dotfiles.
+- Passwörter (z. B. später fürs Backup) liegen im KDE-Schlüsselbund (`secret-tool`), nicht in Dateien.
 - Keine privaten SSH-Schlüssel in die Dotfiles – nur `~/.ssh/config`.
 
 **Befehlsnamen**
 - Seit Dezember 2026 sind die kissa-Befehle englisch. Ältere gespeicherte Werte (`hell`, `dunkel`, `zeit`) versteht kissa weiter.
 
 **Browser**
-- Firefox wurde durch Zen ersetzt. Alte Firefox-Daten liegen noch in `~/.var/app/org.mozilla.firefox` (Lesezeichen-Export: dort `places.sqlite`, oder Firefox kurz neu installieren und exportieren).
+- Standardbrowser ist Zen, Firefox ist nicht installiert. Erweiterungen und Datenschutz-Vorgaben kommen zentral aus `browser-policies.json`.
 
 **KI**
 - Der Laptop schafft kleine Modelle (3–4 Mrd. Parameter). Ollama läuft nur nach `kissa ai on`/`chat` und hält Modelle 10 Minuten im Speicher – danach ist der RAM wieder frei. `kissa ai off` beendet sofort.
@@ -165,7 +164,6 @@ Automatisch im Hintergrund: Hell/Dunkel und Jahreszeiten-Wallpaper (alle 10 Min.
 |---|---|
 | Nach Update startet etwas nicht richtig | `kissa rollback`, neu starten. Im Boot-Menü (GRUB) lässt sich auch direkt der ältere Eintrag wählen |
 | Apps fehlen | `systemctl status kissa-flatpaks` · `journalctl -u kissa-flatpaks` · neu anstoßen: `sudo systemctl restart kissa-flatpaks` |
-| Backup läuft nicht | `kissa backup status`, Log: `~/.local/state/kissa/backup.log` |
 | Snapshots fehlen | `journalctl -b -u kissa-snapshots-setup` (Btrfs? `/var/home` eigenes Subvolume?) |
 | KI startet nicht | `journalctl --user -u kissa-ollama` |
 | Theme/Farben schief | `kissa theme matcha` bzw. `hojicha`, Leiste kaputt: `kissa layout` |
@@ -185,9 +183,14 @@ Automatisch im Hintergrund: Hell/Dunkel und Jahreszeiten-Wallpaper (alle 10 Min.
 - [ ] fastfetch, starship und kissa-CLI auf echter Hardware durchklicken.
 
 **Noch zu bauen / zu entscheiden**
-- [ ] **Externes Backup** (3-2-1-Regel: zweite Kopie außer Haus). Anbieter wählen (EU, z. B. Hetzner Storage Box), dann `kissa backup` um ein zweites restic-Ziel erweitern.
+- [ ] **Backup-Ziel – wichtigster offener Punkt.** `kissa backup` ist heute auf einen Windows-Tower mit restic rest-server und Wake-on-LAN gebaut, den es nicht gibt. Optionen:
+  - **externe SSD/USB-Platte** (günstig, offline sicher; Backup, sobald sie angesteckt ist)
+  - **Online-Speicher in der EU** (z. B. Hetzner Storage Box; restic über SFTP, läuft überall automatisch)
+  - beides (3-2-1-Regel)
+
+  Danach `kissa backup` auf das gewählte Ziel umbauen und den Tower-Teil (Wake-on-LAN, `tools/tower/`) entfernen oder als Option lassen.
 - [ ] **Renovate** für `build_files/versions.env` (Actions hält Dependabot schon aktuell).
-- [ ] **KI auf dem Tower** (RTX 3090): Ollama dort einrichten → `kissa ai tower <ip>`. Gehört zur geplanten Self-Hosting-Plattform.
+- [ ] **KI auf einem stärkeren Rechner** (z. B. später die geplante Self-Hosting-Plattform mit RTX 3090): Ollama dort einrichten → `kissa ai tower <ip>`.
 - [ ] Ollama-Version in `versions.env` regelmäßig mitziehen (läuft erst mit Renovate automatisch).
 
 **Vielleicht später**
